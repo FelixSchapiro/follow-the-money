@@ -42,6 +42,8 @@ log("folders", len(modern), "modern,", len(legacy), "legacy")
 # ---------- helpers (SQL) ----------
 con.execute(r"""
 create or replace macro d(x) as coalesce(
+  case when regexp_matches(trim(x), '^\d{5}$') and try_cast(trim(x) as int) between 30000 and 50000
+       then cast(date '1899-12-30' + to_days(try_cast(trim(x) as int)) as date) end,
   case when regexp_matches(x, '^\d{4}-\d{2}-\d{2}') then try_cast(left(x, 10) as date) end,
   try_cast(try_strptime(x, '%m/%d/%Y %I:%M:%S %p') as date),
   try_cast(try_strptime(x, '%m/%d/%Y %H:%M:%S') as date),
@@ -309,8 +311,8 @@ select x.*,
   key(concat_ws(' ', x.last_name, x.first_name)) name_key,
   left(regexp_replace(coalesce(x.zip,''), '[^0-9]', '', 'g'), 5) zip5,
   coalesce(r.latest, true) latest, coalesce(r.kind, 'regular') kind,
-  year(x.date) AS "year"
-from tx x left join (select report_id, latest, kind from reports) r using (report_id)
+  coalesce(year(x.date), year(r.end_date)) AS "year"
+from tx x left join (select report_id, latest, kind, end_date from reports) r using (report_id)
 """)
 log("tx", q("select sched, count(*), sum(amount) from tx group by 1 order by 1"))
 
@@ -580,3 +582,10 @@ log("site data bytes", total)
 meta_ns = json.load(open("normalize-stats.json")) if os.path.exists("normalize-stats.json") else {}
 print("NORMALIZE", {k: v for k, v in meta_ns.items() if k != "detail"})
 print(json.dumps({k: v for k, v in meta.items() if k != "files"}, default=str, indent=1))
+
+# ---------- sanity summary for the build log ----------
+show("top committees", "select code, name, type, round(raised), round(spent), round(cash), last_year from committees order by raised desc nulls last limit 15")
+show("by year", "select year(r.end_date) y, round(sum(g.contributions_total)/1e6,1) raised_m, count(*) from reports r join g using (report_id) where r.latest and r.kind='regular' group by 1 order by 1")
+show("tx per year file", "select year, count(*) from tx group by 1 order by 1")
+show("committees without totals", "select type, count(*) from committees where raised is null group by 1")
+show("cycles for candidates", "select latest_cycle, count(*) from committees where candidate is not null group by 1 order by 2 desc limit 15")
