@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: raw
           key: sbe-raw-${{ github.run_id }}
@@ -32,11 +32,16 @@ jobs:
       - name: Download SBE files
         run: |
           if [ "${{ inputs.full }}" = "true" ] || [ "$(date -u +%d)" = "01" ]; then bash scripts/fetch.sh full; else bash scripts/fetch.sh; fi
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: raw
+          key: sbe-raw-${{ github.run_id }}
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install duckdb
       - name: Build data files
-        run: python3 scripts/build.py && rm -f build.duckdb
+        run: python3 scripts/normalize.py && python3 scripts/build.py && rm -rf build.duckdb norm
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Build site

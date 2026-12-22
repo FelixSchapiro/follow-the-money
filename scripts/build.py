@@ -10,7 +10,7 @@ original stays searchable.
 """
 import duckdb, glob, json, os, re, sys, datetime, shutil
 
-RAW = "raw"
+RAW = "norm"
 OUT = "site/data"
 PQ = os.path.join(OUT, "pq")
 MAX_FILE_BYTES = 40 * 1024 * 1024
@@ -27,12 +27,22 @@ def q(sql, *args):
     return con.execute(sql, *args).fetchall()
 
 modern = sorted(d for d in os.listdir(RAW) if re.fullmatch(r"\d{4}_\d{2}", d))
+# Modern files are read together, so every folder must share one header per file name.
+for fn in ["Report.csv"] + [f"Schedule{x}.csv" for x in "ABCDEFGHI"]:
+    heads = {}
+    for d_ in modern:
+        p_ = os.path.join(RAW, d_, fn)
+        if os.path.exists(p_):
+            heads.setdefault(open(p_, encoding="utf-8").readline().strip(), []).append(d_)
+    if len(heads) > 1:
+        sys.exit(f"Header for {fn} differs between folders: " + "; ".join(f"{len(v)} folders like {v[0]}" for v in heads.values()))
 legacy = sorted(d for d in os.listdir(RAW) if re.fullmatch(r"\d{4}", d))
 log("folders", len(modern), "modern,", len(legacy), "legacy")
 
 # ---------- helpers (SQL) ----------
 con.execute(r"""
 create or replace macro d(x) as coalesce(
+  case when regexp_matches(x, '^\d{4}-\d{2}-\d{2}') then try_cast(left(x, 10) as date) end,
   try_cast(try_strptime(x, '%m/%d/%Y %I:%M:%S %p') as date),
   try_cast(try_strptime(x, '%m/%d/%Y %H:%M:%S') as date),
   try_cast(try_strptime(x, '%m/%d/%Y') as date),
@@ -40,6 +50,7 @@ create or replace macro d(x) as coalesce(
   try_cast(try_strptime(x, '%Y-%m-%d %H:%M:%S') as date),
   try_cast(x as date));
 create or replace macro ts(x) as coalesce(
+  case when regexp_matches(x, '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}') then try_cast(left(x, 19) as timestamp) end,
   try_strptime(x, '%m/%d/%Y %I:%M:%S %p'),
   try_strptime(x, '%m/%d/%Y %H:%M:%S'),
   try_strptime(x, '%Y-%m-%d %H:%M:%S.%f'),
@@ -53,11 +64,11 @@ create or replace macro key(s) as nullif(lower(regexp_replace(coalesce(s,''), '[
 """)
 
 def csv(path):
-    return f"read_csv('{path}', all_varchar=true, header=true, quote='\"', escape='\"', strict_mode=false, null_padding=true, ignore_errors=true, filename=true)"
+    return f"read_csv('{path}', all_varchar=true, header=true, quote='\"', escape='\"', strict_mode=false, null_padding=true, ignore_errors=true, store_rejects=true, filename=true)"
 
 # ---------- modern reports ----------
 con.execute("create or replace table rep_raw as select * from " +
-            f"read_csv('{RAW}/20*_*/Report.csv', all_varchar=true, union_by_name=true, header=true, strict_mode=false, null_padding=true, ignore_errors=true, filename=true)")
+            f"read_csv('{RAW}/20*_*/Report.csv', all_varchar=true, header=true, strict_mode=false, null_padding=true, ignore_errors=true, store_rejects=true, filename=true)")
 con.execute(r"""
 create or replace table reports as
 select
@@ -81,9 +92,27 @@ from rep_raw where try_cast(ReportId as bigint) is not null
 """)
 log("modern reports", q("select count(*) from reports")[0][0])
 
+
+# ---------- diagnostics for the build log (no personal data) ----------
+def show(label, sql):
+    try:
+        print("DIAG", label, q(sql)[:40], flush=True)
+    except Exception as e:
+        print("DIAG", label, "error", e, flush=True)
+show("filing types", "select filing_type, is_amendment, count(*) from reports group by all order by 3 desc")
+show("committee types", "select committee_type, count(*), count(distinct committee_code) from reports group by all order by 2 desc")
+show("rows per report_uid", "select n, count(*) from (select report_uid, count(*) n from reports where era='modern' group by 1) group by 1 order by 1")
+show("rows per committee+period+type", "select n, count(*) from (select committee_code, start_date, end_date, filing_type, count(*) n from reports where era='modern' group by all) group by 1 order by 1 limit 12")
+show("uid example", "select report_uid, report_id, filing_type, is_amendment, amendment_count, start_date, end_date, submitted, folder from reports where report_uid in (select report_uid from reports where era='modern' group by 1 having count(*) > 2 limit 2) order by 1, submitted")
+show("period example", "select committee_code, report_uid, report_id, filing_type, is_amendment, amendment_count, start_date, end_date, submitted from reports where (committee_code, start_date, end_date) in (select (committee_code, start_date, end_date) from reports where era='modern' and filing_type='Report' group by all having count(*) > 2 limit 2) order by 1, submitted")
+show("null dates", "select count(*) filter (where start_date is null), count(*) filter (where end_date is null), count(*) filter (where submitted is null) from reports")
+show("offices", "select office, count(*) from reports group by 1 order by 2 desc limit 30")
+show("cycles", "select election_cycle, count(*) from reports group by 1 order by 1 desc limit 30")
+show("parties", "select party, count(*) from reports group by 1 order by 2 desc limit 15")
+
 # ---------- modern schedules ----------
 def modern_sched(s):
-    return f"read_csv('{RAW}/20*_*/Schedule{s}.csv', all_varchar=true, union_by_name=true, header=true, strict_mode=false, null_padding=true, ignore_errors=true, filename=true)"
+    return f"read_csv('{RAW}/20*_*/Schedule{s}.csv', all_varchar=true, header=true, strict_mode=false, null_padding=true, ignore_errors=true, store_rejects=true, filename=true)"
 
 PERSON = r"""
   t(FirstName) first_name, t(MiddleName) middle_name, t(LastOrCompanyName) last_name, t(Prefix) prefix, t(Suffix) suffix,
@@ -284,6 +313,14 @@ select x.*,
 from tx x left join (select report_id, latest, kind from reports) r using (report_id)
 """)
 log("tx", q("select sched, count(*), sum(amount) from tx group by 1 order by 1"))
+
+
+try:
+    rejects = q("select s.file_path, count(*) from reject_errors e join reject_scans s using (scan_id) group by 1 order by 2 desc")
+except Exception as e:
+    rejects = []
+print("DIAG rejected rows by file", rejects[:50], flush=True)
+show("tx null dates", "select sched, count(*) filter (where date is null), count(*) filter (where amount is null), count(*) filter (where committee_code is null) from tx group by 1")
 
 # ---------- committees ----------
 con.execute(r"""
@@ -487,6 +524,7 @@ meta = {
   "committees": q("select count(*) from committees")[0][0],
   "donors": q("select count(*) from donors")[0][0],
   "latest_submitted": q("select max(submitted) from reports")[0][0],
+  "unreadable_rows": sum(r[1] for r in rejects),
   "years": years,
   "files": {"tx": tx_files, "reports": "reports.parquet", "donors": ranges(donor_files), "payees": ranges(payee_files)},
 }
