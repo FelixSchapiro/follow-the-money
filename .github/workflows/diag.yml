@@ -1,0 +1,15 @@
+name: diag
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/diag.yml", "scripts/diag.py"]
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: raw, key: sbe-raw-none, restore-keys: sbe-raw- }
+      - run: python3 scripts/normalize.py && python3 scripts/diag.py 'norm/20*_*/ScheduleA.csv' 'norm/20*_*/ScheduleD.csv' 'norm/20*_*/ScheduleF.csv' 'norm/20*_*/ScheduleB.csv' | head -150
+      - run: head -c 600 norm/2015_04/ScheduleF.csv | sed 's/[A-Za-z]/a/g; s/[0-9]/9/g'; echo; python3 -c "
+          import csv;r=csv.reader(open('norm/2015_04/ScheduleF.csv',newline=''));h=next(r);x=next(r);print(list(zip(h,[('<'+v[:12].translate(str.maketrans('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ','a'*26+'A'*26))+'>') for v in x])))"
