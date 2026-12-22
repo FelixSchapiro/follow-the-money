@@ -128,7 +128,7 @@ function download(name, rows) {
 }
 const address = (r) => [r.address1, r.address2, [r.city, r.state].filter(Boolean).join(", "), r.zip].filter(Boolean).map(esc).join(", ");
 const sbeLink = (r) => r.report_id > 0 ? `<a class="small" href="${SBE}Schedule${esc(r.sched || "A")}/${esc(r.report_id)}" target="_blank" rel="noopener">SBE ↗</a>` : `<span class="muted small">pre-2012</span>`;
-const verTag = (r) => !r.latest ? ` <span class="tag gray" title="A newer version of this report replaced it">earlier version</span>` : r.kind === "large" ? ` <span class="tag warn" title="Large contribution report; the gift is also listed on the next regular report">large-gift report</span>` : "";
+const verTag = (r) => !r.latest ? ` <span class="tag gray" title="A newer version of this report replaced it">earlier version</span>` : r.kind === "large" ? ` <span class="tag warn" title="24-hour report of a large gift or expense; it is also listed on the next regular report">24-hour report</span>` : "";
 
 // ---------- pages ----------
 async function home() {
@@ -168,7 +168,7 @@ async function home() {
     </div>
   </div>
   <div class="card"><h2>Latest filings</h2>
-    ${table([{ h: "Filed", f: (r) => date(r.submitted) }, { h: "Committee", f: (r) => clink(r.committee_code) + (r.is_amendment ? ' <span class="tag gray">amendment</span>' : "") + (r.kind === "large" ? ' <span class="tag warn">large gift</span>' : "") },
+    ${table([{ h: "Filed", f: (r) => date(r.submitted) }, { h: "Committee", f: (r) => clink(r.committee_code) + (r.is_amendment ? ' <span class="tag gray">amendment</span>' : "") + (r.kind === "large" ? ' <span class="tag warn">24-hour report</span>' : "") },
       { h: "Period", f: (r) => `${date(r.start_date)} – ${date(r.end_date)}` }, { h: "Raised", n: 1, f: (r) => money(r.raised) }, { h: "Spent", n: 1, f: (r) => money(r.spent) },
       { h: "", f: (r) => sbeLink(r) }], latest.slice(0, 15))}
   </div>`);
@@ -297,7 +297,7 @@ async function committeePage(code, params) {
       const rows = await query(`select * from read_parquet(${rp}) where ${where} order by end_date desc nulls last, submitted desc nulls last`);
       body.innerHTML = `<div class="card">${table([
         { h: "Period", f: (r) => `${date(r.start_date)} – ${date(r.end_date)}` },
-        { h: "Type", f: (r) => esc(r.filing_type || "") + (r.is_amendment ? ` <span class="tag gray">amendment ${esc(r.amendment_count ?? "")}</span>` : "") + (r.latest ? "" : ' <span class="tag gray">replaced</span>') + (r.kind === "large" ? ' <span class="tag warn">large gift</span>' : "") },
+        { h: "Type", f: (r) => esc(r.filing_type || "") + (r.is_amendment ? ` <span class="tag gray">amendment ${esc(r.amendment_count ?? "")}</span>` : "") + (r.latest ? "" : ' <span class="tag gray">replaced</span>') + (r.kind === "large" ? ' <span class="tag warn">24-hour report</span>' : "") },
         { h: "Filed", f: (r) => date(r.submitted || r.filing_date) },
         { h: "Raised", n: 1, f: (r) => money(r.contributions_total) }, { h: "Spent", n: 1, f: (r) => money(r.expenditures) },
         { h: "Ending cash", n: 1, f: (r) => money(r.ending_balance ?? r.ending_balance_h) },
@@ -325,7 +325,7 @@ async function recordBrowser(el, { tx, base, fname, showCommittee }) {
       <label>To<input type="number" id="ry2" placeholder="year" style="width:90px"></label>
       <label>Minimum $<input type="number" id="ram" style="width:110px"></label>
       <label>Sort<select id="rs"><option value="date desc">Newest first</option><option value="date asc">Oldest first</option><option value="amount desc">Largest first</option><option value="name asc">Name</option></select></label>
-      <label class="toggle"><input type="checkbox" id="rall"> Include earlier report versions and large-gift reports</label>
+      <label class="toggle"><input type="checkbox" id="rall"> Include earlier report versions and 24-hour reports</label>
     </div><div id="rres">${loading()}</div></div>`;
   const g = (id) => el.querySelector("#" + id);
   let page = 0, timer;
@@ -345,7 +345,7 @@ async function recordBrowser(el, { tx, base, fname, showCommittee }) {
       const [{ n, total, hidden }] = await query(`select count(*) n, sum(amount) total, (select count(*) from read_parquet(${tx}) where ${base} and not (latest and kind <> 'large')) hidden from read_parquet(${tx}) where ${w}`);
       const rows = await query(`select * from read_parquet(${tx}) where ${w} order by ${g("rs").value} nulls last, record_id limit ${per} offset ${page * per}`);
       const pages = Math.ceil(plain(n) / per);
-      box.innerHTML = `<p class="small muted">${num(plain(n))} records · ${money(total)}${!g("rall").checked && plain(hidden) ? ` · ${num(plain(hidden))} records from earlier report versions or large-gift reports are hidden; tick the box above to show them` : ""}</p>` +
+      box.innerHTML = `<p class="small muted">${num(plain(n))} records · ${money(total)}${!g("rall").checked && plain(hidden) ? ` · ${num(plain(hidden))} records from earlier report versions or 24-hour reports are hidden; tick the box above to show them` : ""}</p>` +
         recordTable(rows, showCommittee) +
         `<div class="pager"><button class="ghost" id="dl">Download CSV (up to 100,000 rows)</button><button class="ghost" id="pv" ${page ? "" : "disabled"}>Previous</button><span class="small muted">Page ${page + 1} of ${Math.max(1, pages)}</span><button class="ghost" id="nx" ${page < pages - 1 ? "" : "disabled"}>Next</button></div>`;
       g("pv").onclick = () => { page--; draw(); }; g("nx").onclick = () => { page++; draw(); };
@@ -452,7 +452,7 @@ async function personPage(kind, key) {
     <div class="grid g2"><div class="card"><h2>By year</h2>${barChart(yrs, { x: "year", y: "a" })}</div>
       <div class="card"><h2>${isD ? "Recipients" : "Paid by"}</h2>${table([{ h: "Committee", f: (r) => clink(r[0]) }, { h: "Total", n: 1, f: (r) => money(r[1]) }], topC.slice(0, 15))}</div></div>
     <div class="card"><h2>Every ${isD ? "gift" : "payment"}</h2>
-      <p class="small muted">Grouped by name and ZIP code as written in the filings, so one person can appear under more than one entry. Totals leave out earlier report versions and large-gift reports, which repeat gifts listed elsewhere; they are still shown below.</p>
+      <p class="small muted">Grouped by name and ZIP code as written in the filings, so one person can appear under more than one entry. Totals leave out earlier report versions and 24-hour reports, which repeat items listed on regular reports; they are still shown below.</p>
       ${table([{ h: "Date", f: (r) => date(r.d) }, { h: "Committee", f: (r) => clink(r.c) }, ...(isD ? [{ h: "Type", f: (r) => esc(SCHED[r.s] || r.s) }] : [{ h: "Purpose", f: (r) => esc(r.p || "") }]),
         { h: "Amount", n: 1, f: (r) => money(r.a, 2) + (r.l ? "" : ' <span class="tag gray">not counted</span>') }, { h: "", f: (r) => sbeLink({ report_id: r.r, sched: isD ? r.s : "D" }) }], items)}
       <div class="pager"><button class="ghost" id="dl">Download CSV</button></div></div>`);
@@ -505,7 +505,7 @@ async function trendsPage() {
       <div class="card"><h2>Gifts by size</h2>${stackChart(sizes, { x: "year", key: "bucket", val: "amount" })}</div>
     </div>
     <div class="card"><h2>Itemized contributions by month since 2012</h2>${barChart((t.by_month || []).map((r) => ({ ...r, m: r.month })), { x: "m", y: "amount" })}</div>
-    <p class="small muted">Yearly totals use each committee's newest regular report for that period, so amended reports and large-gift reports aren't counted twice. Gift-level charts use itemized gifts over $100, which are the ones listed by name.</p>`);
+    <p class="small muted">Yearly totals use each committee's newest regular report for that period, so amended reports and 24-hour reports aren't counted twice. Gift-level charts use itemized gifts over $100, which are the ones listed by name.</p>`);
 }
 
 async function about() {
@@ -520,7 +520,7 @@ async function about() {
     <div class="card"><h2>How it's put together</h2>
       <ul>
         <li><strong>Nothing is removed.</strong> Every row in the Department's files is kept and searchable, including amended and replaced reports and every field the filings contain.</li>
-        <li><strong>Totals avoid double counting.</strong> When a committee amends a report, totals use the newest version. Large-gift reports, which repeat gifts that appear on the next regular report, are left out of totals but still shown.</li>
+        <li><strong>Totals avoid double counting.</strong> When a committee amends a report, totals use the newest version. 24-hour reports of large gifts and expenses, which repeat items that appear on the next regular report, are left out of totals but still shown.</li>
         <li><strong>Donors and payees</strong> are grouped by the name and ZIP code written in the filings. The same person may appear more than once if their name or ZIP was written differently.</li>
         <li><strong>Reports from 1999 to 2011</strong> use the state's older file layout, which has no link to an online report.</li>
         <li>Each record from 2012 on links to the original report on the Department's site.</li>

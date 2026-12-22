@@ -64,11 +64,11 @@ create or replace macro key(s) as nullif(lower(regexp_replace(coalesce(s,''), '[
 """)
 
 def csv(path):
-    return f"read_csv('{path}', all_varchar=true, header=true, quote='\"', escape='\"', strict_mode=false, null_padding=true, ignore_errors=true, store_rejects=true, filename=true)"
+    return f"read_csv('{path}', all_varchar=true, header=true, quote='\"', escape='\"', strict_mode=false, null_padding=true, parallel=false, ignore_errors=true, store_rejects=true, filename=true)"
 
 # ---------- modern reports ----------
 con.execute("create or replace table rep_raw as select * from " +
-            f"read_csv('{RAW}/20*_*/Report.csv', all_varchar=true, header=true, strict_mode=false, null_padding=true, ignore_errors=true, store_rejects=true, filename=true)")
+            f"read_csv('{RAW}/20*_*/Report.csv', all_varchar=true, header=true, strict_mode=false, null_padding=true, parallel=false, ignore_errors=true, store_rejects=true, filename=true)")
 con.execute(r"""
 create or replace table reports as
 select
@@ -112,7 +112,7 @@ show("parties", "select party, count(*) from reports group by 1 order by 2 desc 
 
 # ---------- modern schedules ----------
 def modern_sched(s):
-    return f"read_csv('{RAW}/20*_*/Schedule{s}.csv', all_varchar=true, header=true, strict_mode=false, null_padding=true, ignore_errors=true, store_rejects=true, filename=true)"
+    return f"read_csv('{RAW}/20*_*/Schedule{s}.csv', all_varchar=true, header=true, strict_mode=false, null_padding=true, parallel=false, ignore_errors=true, store_rejects=true, filename=true)"
 
 PERSON = r"""
   t(FirstName) first_name, t(MiddleName) middle_name, t(LastOrCompanyName) last_name, t(Prefix) prefix, t(Suffix) suffix,
@@ -289,8 +289,8 @@ from reports
 con.execute(r"""
 create or replace table reports as
 select r.*, row_number() over (
-    partition by committee_code, coalesce(report_uid, ''), start_date, end_date, kind,
-      case when era = 'legacy' then filing_type end
+    partition by case when era = 'modern' and report_uid is not null then report_uid
+      else concat_ws('|', committee_code, start_date, end_date, filing_type, kind) end
     order by coalesce(amendment_count, 0) desc, submitted desc nulls last, report_id desc) = 1 latest
 from reports r
 """)
@@ -321,6 +321,44 @@ except Exception as e:
     rejects = []
 print("DIAG rejected rows by file", rejects[:50], flush=True)
 show("tx null dates", "select sched, count(*) filter (where date is null), count(*) filter (where amount is null), count(*) filter (where committee_code is null) from tx group by 1")
+
+
+# ---------- tidy labels (office names and committee types are typed differently across filings) ----------
+def office_label(o):
+    if not o:
+        return None
+    l = re.sub(r"[^a-z ]", " ", o.lower())
+    l = re.sub(r"\s+", " ", l).strip()
+    if not l or l in ("none", "n a", "na"):
+        return None
+    if "house of delegates" in l or l in ("delegate", "house", "state delegate"):
+        return "House of Delegates"
+    if "senate" in l and "united states" not in l and "us senate" not in l and "u s senate" not in l:
+        return "Senate of Virginia"
+    if "lieutenant governor" in l or "lt governor" in l:
+        return "Lieutenant Governor"
+    if "attorney general" in l:
+        return "Attorney General"
+    if l in ("governor", "governor of virginia"):
+        return "Governor"
+    l = re.sub(r"^member\s+", "", l)
+    small = {"of", "the", "and", "at", "for", "s"}
+    words = [w if w in small and i else w.capitalize() for i, w in enumerate(l.split())]
+    return " ".join(words).replace("Commonwealth S ", "Commonwealth's ").replace("Large", "Large")
+offices = [r[0] for r in q("select distinct office from reports where office is not null")]
+con.execute("create or replace table office_map (office varchar, office_label varchar)")
+con.executemany("insert into office_map values (?, ?)", [(o, office_label(o)) for o in offices])
+con.execute("""create or replace table reports as select r.* exclude (office), coalesce(m.office_label, r.office) office, r.office office_as_filed
+  from reports r left join office_map m using (office)""")
+con.execute("""update reports set committee_type = regexp_replace(committee_type, 'Out Of State', 'Out of State')""")
+show("office labels", "select office, count(*) from reports group by 1 order by 2 desc limit 25")
+
+show("large rows repeated on regular reports", """
+  select l.sched, count(*) total, count(*) filter (where exists (select 1 from tx r where r.kind='regular' and r.latest
+    and r.committee_code=l.committee_code and r.sched=l.sched and r.amount=l.amount and r.date=l.date
+    and r.name_key is not distinct from l.name_key)) repeated
+  from tx l join reports p using (report_id) where l.kind='large' and l.latest and p.filing_type like 'Large%' group by 1""")
+show("large filing types by sched", "select r.filing_type, t.sched, count(*) from tx t join reports r using (report_id) where t.kind='large' group by all order by 3 desc")
 
 # ---------- committees ----------
 con.execute(r"""
