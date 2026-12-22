@@ -7,11 +7,12 @@ whenever it gets a 429, and speeds up again after a long run of successes. Progr
 
 Output: fec/out/<stream>/<run>-<part>.jsonl.gz (flat records) and fec/state.json.
 """
-import gzip, json, os, sys, time, urllib.request, urllib.parse, urllib.error
+import gzip, json, os, sys, time, threading, urllib.request, urllib.parse, urllib.error
 
 KEY = os.environ.get("FEC_API_KEY") or sys.exit("FEC_API_KEY is not set")
 BUDGET = float(os.environ.get("FEC_BUDGET_MINUTES", "50")) * 60
 RUN = os.environ.get("GITHUB_RUN_ID", str(int(time.time())))
+WORKERS = int(os.environ.get("FEC_WORKERS", "3"))
 BASE = "https://api.open.fec.gov/v1"
 STATE = "fec/state.json"
 OUT = "fec/out"
@@ -40,13 +41,24 @@ def flatten(r):
     out["committee_candidate_ids"] = ",".join(c.get("candidate_ids") or [])
     return out
 
+lock = threading.Lock()
+next_slot = [time.time()]
+
+def wait_turn():
+    """Space call starts at least `interval` seconds apart across all workers."""
+    with lock:
+        now = time.time()
+        slot = max(now, next_slot[0])
+        next_slot[0] = slot + interval
+        stats["calls"] += 1
+    time.sleep(max(0, slot - now))
+
 def call(endpoint, params):
     global interval, streak
     q = dict(params, api_key=KEY, per_page=100)
     url = f"{BASE}/{endpoint}/?" + urllib.parse.urlencode(q)
     for attempt in range(8):
-        time.sleep(interval)
-        stats["calls"] += 1
+        wait_turn()
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=120) as resp:
@@ -57,14 +69,17 @@ def call(endpoint, params):
                 if rem is not None:
                     rate["last_remaining"] = int(rem)
                 data = json.loads(resp.read())
-            streak += 1
-            if streak >= 300 and interval > 0.25:
-                interval = max(0.25, interval * 0.95); streak = 0
+            with lock:
+                streak += 1
+                if streak >= 300 and interval > 0.25:
+                    interval = max(0.25, interval * 0.95); streak = 0
             return data
         except urllib.error.HTTPError as e:
             if e.code == 429:
-                stats["429"] += 1; streak = 0
-                interval = min(30.0, interval * 1.5)
+                with lock:
+                    stats["429"] += 1; streak = 0
+                    interval = min(30.0, interval * 1.5)
+                    next_slot[0] = time.time() + int(e.headers.get("Retry-After") or 60)
                 wait = int(e.headers.get("Retry-After") or 60)
                 print(f"429: slowing to {interval:.2f}s per call, waiting {wait}s", flush=True)
                 time.sleep(wait)
@@ -80,38 +95,54 @@ def call(endpoint, params):
             return None
     return None
 
-part = 0
-for s in state["streams"]:
-    if s["done"]:
-        continue
-    os.makedirs(f"{OUT}/{s['id']}", exist_ok=True)
-    path = f"{OUT}/{s['id']}/{RUN}-{part}.jsonl.gz"; part += 1
-    fh = gzip.open(path, "wt", encoding="utf-8")
-    written = 0
+taken = set()
+
+def next_stream():
+    with lock:
+        for st in state["streams"]:
+            if not st["done"] and st["id"] not in taken:
+                taken.add(st["id"]); return st
+    return None
+
+def worker(n):
+    part = 0
     while time.time() < t_end:
-        data = call(s["endpoint"], {**s["params"], **s["cursor"]})
-        if data is None:
-            break
-        res = data.get("results") or []
-        pag = data.get("pagination") or {}
-        if s["expected"] is None:
-            s["expected"] = pag.get("count")
-        for r in res:
-            fh.write(json.dumps(flatten(r), separators=(",", ":")) + "\n")
-        written += len(res); s["rows"] += len(res); s["pages"] += 1; stats["rows"] += len(res)
-        last = pag.get("last_indexes")
-        if not res or not last:
-            s["done"] = True
-            print(f"{s['id']}: finished, {s['rows']:,} rows", flush=True)
-            break
-        s["cursor"] = {k: v for k, v in last.items() if v is not None}
-        if s["pages"] % 500 == 0:
-            print(f"{s['id']}: {s['rows']:,} of ~{s['expected']:,} rows; {interval:.2f}s per call", flush=True)
-    fh.close()
-    if written == 0:
-        os.remove(path)
-    if time.time() >= t_end:
-        break
+        s = next_stream()
+        if s is None:
+            return
+        os.makedirs(f"{OUT}/{s['id']}", exist_ok=True)
+        path = f"{OUT}/{s['id']}/{RUN}-{n}-{part}.jsonl.gz"; part += 1
+        fh = gzip.open(path, "wt", encoding="utf-8")
+        written = 0
+        while time.time() < t_end:
+            data = call(s["endpoint"], {**s["params"], **s["cursor"]})
+            if data is None:
+                break
+            res = data.get("results") or []
+            pag = data.get("pagination") or {}
+            for r in res:
+                fh.write(json.dumps(flatten(r), separators=(",", ":")) + "\n")
+            with lock:
+                if s["expected"] is None:
+                    s["expected"] = pag.get("count")
+                written += len(res); s["rows"] += len(res); s["pages"] += 1; stats["rows"] += len(res)
+                last = pag.get("last_indexes")
+                if not res or not last:
+                    s["done"] = True
+                    print(f"{s['id']}: finished, {s['rows']:,} rows", flush=True)
+                else:
+                    s["cursor"] = {k: v for k, v in last.items() if v is not None}
+                if s["pages"] % 500 == 0:
+                    print(f"{s['id']}: {s['rows']:,} of ~{s['expected'] or 0:,} rows; {interval:.2f}s between calls", flush=True)
+            if s["done"]:
+                break
+        fh.close()
+        if written == 0:
+            os.remove(path)
+
+threads = [threading.Thread(target=worker, args=(i,)) for i in range(WORKERS)]
+for th in threads: th.start()
+for th in threads: th.join()
 
 elapsed = BUDGET - max(0, t_end - time.time())
 stats["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
