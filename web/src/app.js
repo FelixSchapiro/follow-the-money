@@ -159,8 +159,8 @@ async function home() {
     <p class="small muted">From each committee's newest regular report. <a href="#/trends">More trends</a></p></div>
   <div class="grid g2">
     <div class="card"><h2>Top recipients in ${esc(yr)}</h2>
-      ${table([{ h: "", f: (r) => "" }, { h: "Committee", f: (r) => clink(r.c) + `<div class="bar-inline" style="width:${(r.a / maxR * 100).toFixed(1)}%"></div>` }, { h: "Raised", n: 1, f: (r) => money(r.a) }],
-        t.recipients.slice(0, 12).map((r, i) => ({ ...r, i })))}
+      ${table([{ h: "Committee", f: (r) => clink(r.c) + `<div class="bar-inline" style="width:${(r.a / maxR * 100).toFixed(1)}%"></div>` }, { h: "Raised", n: 1, f: (r) => money(r.a) }],
+        t.recipients.slice(0, 12))}
     </div>
     <div class="card"><h2>Top donors in ${esc(yr)}</h2>
       ${table([{ h: "Donor", f: (r) => `<a href="#/donor/${encodeURIComponent(r.k)}">${esc(r.name)}</a><div class="small muted">${esc([r.city, r.state].filter(Boolean).join(", "))}</div>` }, { h: "Recipients", n: 1, f: (r) => num(r.rc) }, { h: "Given", n: 1, f: (r) => money(r.a) }],
