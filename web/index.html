@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Follow the Money: Virginia campaign finance</title>
+  <meta name="description" content="Search every Virginia campaign finance record: candidates, committees, donors and spending, updated nightly from the Virginia Department of Elections.">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="style.css?v=__V__">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap bar">
+      <a class="brand" href="#/"><span class="dot"></span>Follow the Money <small>Virginia</small></a>
+      <button class="menu-btn" aria-label="Menu" onclick="document.body.classList.toggle('nav-open')">☰</button>
+      <nav>
+        <a href="#/races">Races</a>
+        <a href="#/committees">Committees</a>
+        <a href="#/donors">Donors</a>
+        <a href="#/spending">Spending</a>
+        <a href="#/trends">Trends</a>
+        <a href="#/search">Search all records</a>
+        <a href="#/about">About</a>
+      </nav>
+    </div>
+  </header>
+  <main id="app" class="wrap"><p class="loading">Loading…</p></main>
+  <footer class="wrap foot">
+    <p>Personal project, not official. Data from the Virginia Department of Elections' campaign finance reports, refreshed nightly. <span id="updated"></span></p>
+  </footer>
+  <script type="module" src="app.js?v=__V__"></script>
+</body>
+</html>

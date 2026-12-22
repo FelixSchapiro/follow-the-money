@@ -1,0 +1,14 @@
+{
+  "name": "va-follow-the-money",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:web": "node scripts/build-web.mjs"
+  },
+  "dependencies": {
+    "@duckdb/duckdb-wasm": "1.33.1-dev57.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

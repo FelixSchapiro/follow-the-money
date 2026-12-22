@@ -1,0 +1,58 @@
+name: Nightly data build
+on:
+  schedule:
+    - cron: "40 6 * * *"   # 1:40 AM Eastern (EST), after SBE's 12:05 AM refresh
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Re-download every SBE folder"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ["scripts/**", "web/**", "package*.json", ".github/workflows/build.yml"]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: build
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: raw
+          key: sbe-raw-${{ github.run_id }}
+          restore-keys: sbe-raw-
+      - name: Download SBE files
+        run: |
+          if [ "${{ inputs.full }}" = "true" ] || [ "$(date -u +%d)" = "01" ]; then bash scripts/fetch.sh full; else bash scripts/fetch.sh; fi
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install duckdb
+      - name: Build data files
+        run: python3 scripts/build.py && rm -f build.duckdb
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Build site
+        run: npm ci && npm run build:web && du -sh site site/data site/data/pq
+      - name: Check sizes
+        run: |
+          find site -type f -size +95M -print -exec false {} + || (echo "A file is over 95 MB" && exit 1)
+          echo "Site total: $(du -sm site | cut -f1) MB"
+      - uses: actions/upload-pages-artifact@v3
+        if: ${{ !github.event.repository.private }}
+        with: { path: site }
+  deploy:
+    needs: build
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
