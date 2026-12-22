@@ -15,4 +15,4 @@ jobs:
           key: sbe-raw-${{ github.run_id }}
           restore-keys: sbe-raw-
       - run: bash scripts/fetch.sh
-      - run: pip install duckdb==1.4.* && python3 scripts/explore.py
+      - run: pip install duckdb && python3 scripts/explore.py
