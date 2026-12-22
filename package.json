@@ -9,6 +9,8 @@
     "@duckdb/duckdb-wasm": "1.33.1-dev57.0"
   },
   "devDependencies": {
-    "esbuild": "^0.25.0"
+    "esbuild": "^0.25.0",
+    "playwright": "^1.49.0",
+    "http-server": "^14.1.1"
   }
 }

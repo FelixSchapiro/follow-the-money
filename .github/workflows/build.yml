@@ -50,6 +50,13 @@ jobs:
         run: |
           find site -type f -size +95M -print -exec false {} + || (echo "A file is over 95 MB" && exit 1)
           echo "Site total: $(du -sm site | cut -f1) MB"
+      - name: Smoke test pages in Chromium
+        continue-on-error: true
+        run: |
+          npx playwright install --with-deps chromium >/dev/null
+          npx http-server site -p 8080 -s &
+          sleep 2
+          node scripts/smoke.mjs http://127.0.0.1:8080/
       - name: Keep summary files for review
         uses: actions/upload-artifact@v4
         with:
