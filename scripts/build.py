@@ -122,24 +122,24 @@ parts = {
  "A": f"""select 'A' sched, {PERSON} t(NameOfEmployer) employer, t(OccupationOrTypeOfBusiness) occupation,
         t(PrimaryCityAndStateOfEmploymentOrBusiness) employment_place, d(TransactionDate) date, n(Amount) amount,
         n(TotalToDate) total_to_date, null detail, null valuation_basis, null authorizing_name, null loan_balance,
-        null coborrower, t(ScheduleAId) record_id, ReportId, filename from {modern_sched('A')}""",
+        null coborrower, t(ScheduleAId) record_id, t(TransactionDate) date_raw, t(Amount) amount_raw, ReportId, filename from {modern_sched('A')}""",
  "B": f"""select 'B', {PERSON} t(NameOfEmployer), t(OccupationOrTypeOfBusiness), t(PrimaryCityAndStateOfEmploymentOrBusiness),
         d(TransactionDate), n(Amount), n(TotalToDate), t(ProductOrService), t(ValuationBasis), null, null, null,
-        t(ScheduleBId), ReportId, filename from {modern_sched('B')}""",
+        t(ScheduleBId), t(TransactionDate) date_raw, t(Amount) amount_raw, ReportId, filename from {modern_sched('B')}""",
  "C": f"""select 'C', {PERSON} null, null, null, d(TransactionDate), n(Amount), null, t(ReceiptType), null, null, null, null,
-        t(ScheduleCId), ReportId, filename from {modern_sched('C')}""",
+        t(ScheduleCId), t(TransactionDate) date_raw, t(Amount) amount_raw, ReportId, filename from {modern_sched('C')}""",
  "D": f"""select 'D', {PERSON} null, null, null, d(TransactionDate), n(Amount), null, t(ItemOrService), null, t(AuthorizingName), null, null,
-        t(ScheduleDId), ReportId, filename from {modern_sched('D')}""",
+        t(ScheduleDId), t(TransactionDate) date_raw, t(Amount) amount_raw, ReportId, filename from {modern_sched('D')}""",
  "E": f"""select 'E', t(LenderFirstName), t(LenderMiddleName), t(LenderLastOrCompanyName), t(LenderPrefix), t(LenderSuffix),
         b(LenderIsIndividual), t(LenderAddressLine1), t(LenderAddressLine2), t(LenderCity), t(LenderState), t(LenderZipCode),
         null, null, null, d(TransactionDate), n(Amount), null, t(TransactionType), null, null, n(LoanBalance),
         t(concat_ws(' ', CoBorrowerFirstName, CoBorrowerMiddleName, CoBorrowerLastOrCompanyName, CoBorrowerSuffix,
           case when t(CoBorrowerLastOrCompanyName) is not null then concat('(', concat_ws(', ', t(CoBorrowerAddressLine1), t(CoBorrowerAddressLine2), t(CoBorrowerCity), t(CoBorrowerState), t(CoBorrowerZipCode)), ')') end)),
-        t(ScheduleEId), ReportId, filename from {modern_sched('E')}""",
+        t(ScheduleEId), t(TransactionDate) date_raw, t(Amount) amount_raw, ReportId, filename from {modern_sched('E')}""",
  "F": f"""select 'F', {PERSON} null, null, null, d(TransactionDate), n(Amount), null, t(PurposeOfObligation), null, null, null, null,
-        t(ScheduleFId), ReportId, filename from {modern_sched('F')}""",
+        t(ScheduleFId), t(TransactionDate) date_raw, t(Amount) amount_raw, ReportId, filename from {modern_sched('F')}""",
  "I": f"""select 'I', {PERSON} null, null, null, d(TransactionDate), n(Amount), null, t(TypeOfDisposition), null, t(AuthorizingName), null, null,
-        t(ScheduleIId), ReportId, filename from {modern_sched('I')}""",
+        t(ScheduleIId), t(TransactionDate) date_raw, t(Amount) amount_raw, ReportId, filename from {modern_sched('I')}""",
 }
 con.execute("create or replace table tx_modern as " + " union all ".join(parts.values()))
 con.execute(r"""
@@ -269,7 +269,7 @@ select x.sched,
   t(employer) employer, t(occupation) occupation, t(employment_place) employment_place,
   d(date) date, n(amount) amount, n(total_to_date) total_to_date, t(concat_ws(' ', trans_type, detail)) detail,
   t(valuation_basis) valuation_basis, t(authorizing_name) authorizing_name, null::double loan_balance, null coborrower,
-  t(record_id) record_id, r.report_id, x.folder, t(x.committee_code) committee_code
+  t(record_id) record_id, t(x.date) date_raw, t(x.amount) amount_raw, r.report_id, x.folder, t(x.committee_code) committee_code
 from leg x left join leg_reports r on r.committee_code = x.committee_code and r.start_date is not distinct from x.start_date
   and r.end_date is not distinct from x.end_date and r.amendment_count is not distinct from x.amendment_count
   and r.report_code is not distinct from x.report_code
@@ -320,6 +320,8 @@ try:
 except Exception as e:
     rejects = []
 print("DIAG rejected rows by file", rejects[:50], flush=True)
+show("unparsed date samples", "select sched, folder like '%_%' modern, count(*), list(distinct date_raw)[1:8] from tx where date is null group by all")
+show("unparsed amount samples", "select sched, count(*), list(distinct amount_raw)[1:8] from tx where amount is null group by all")
 show("tx null dates", "select sched, count(*) filter (where date is null), count(*) filter (where amount is null), count(*) filter (where committee_code is null) from tx group by 1")
 
 
@@ -327,10 +329,15 @@ show("tx null dates", "select sched, count(*) filter (where date is null), count
 def office_label(o):
     if not o:
         return None
-    l = re.sub(r"[^a-z ]", " ", o.lower())
+    l = re.sub(r"[^a-z' ]", " ", o.lower()).replace(" '", " ").replace("' ", " ")
     l = re.sub(r"\s+", " ", l).strip()
-    if not l or l in ("none", "n a", "na"):
+    if not l or l in ("none", "n a", "na", "n"):
         return None
+    abbr = {"hod": "House of Delegates", "sen": "Senate of Virginia", "sov": "Senate of Virginia", "bos": "Board of Supervisors",
+            "sb": "School Board", "cc": "City Council", "ca": "Commonwealth's Attorney", "cwa": "Commonwealth's Attorney",
+            "gov": "Governor", "ltgov": "Lieutenant Governor", "lg": "Lieutenant Governor", "ag": "Attorney General"}
+    if l in abbr:
+        return abbr[l]
     if "house of delegates" in l or l in ("delegate", "house", "state delegate"):
         return "House of Delegates"
     if "senate" in l and "united states" not in l and "us senate" not in l and "u s senate" not in l:
@@ -344,7 +351,7 @@ def office_label(o):
     l = re.sub(r"^member\s+", "", l)
     small = {"of", "the", "and", "at", "for", "s"}
     words = [w if w in small and i else w.capitalize() for i, w in enumerate(l.split())]
-    return " ".join(words).replace("Commonwealth S ", "Commonwealth's ").replace("Large", "Large")
+    return " ".join(words).replace("Commonwealth's", "Commonwealth's")
 offices = [r[0] for r in q("select distinct office from reports where office is not null")]
 con.execute("create or replace table office_map (office varchar, office_label varchar)")
 con.executemany("insert into office_map values (?, ?)", [(o, office_label(o)) for o in offices])
@@ -432,7 +439,8 @@ con.execute("""create or replace table tx_out as
   select sched, committee_code, report_id, latest, kind, date, year, amount, total_to_date,
     name, first_name, middle_name, last_name, prefix, suffix, is_individual,
     employer, occupation, employment_place, address1, address2, city, state, zip, zip5,
-    detail, valuation_basis, authorizing_name, loan_balance, coborrower, record_id, folder, name_key
+    detail, valuation_basis, authorizing_name, loan_balance, coborrower, record_id, folder, name_key,
+    case when date is null then date_raw end date_as_filed, case when amount is null then amount_raw end amount_as_filed
   from tx""")
 tx_files = write_split("tx_out", "tx", "committee_code, date, record_id")
 log("tx files", len(tx_files), sum(f["bytes"] for f in tx_files) // 1e6, "MB")

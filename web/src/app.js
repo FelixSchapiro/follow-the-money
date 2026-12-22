@@ -358,14 +358,14 @@ async function recordBrowser(el, { tx, base, fname, showCommittee }) {
 
 function recordTable(rows, showCommittee) {
   return table([
-    { h: "Date", f: (r) => date(r.date) },
+    { h: "Date", f: (r) => r.date == null && r.date_as_filed ? `${esc(r.date_as_filed)} <span class="tag gray" title="Shown as written in the filing">as filed</span>` : date(r.date) },
     ...(showCommittee ? [{ h: "Committee", f: (r) => clink(r.committee_code) }] : []),
     { h: "Type", f: (r) => `<span class="small">${esc(SCHED[r.sched] || r.sched)}</span>${verTag(r)}` },
     { h: "Name and address", f: (r) => `<strong>${r.sched === "D" ? `<a href="#/payee/${encodeURIComponent((r.name_key || "") + "|" + (r.zip5 || ""))}">${esc(r.name)}</a>` : (r.sched === "A" || r.sched === "B") && r.name_key ? `<a href="#/donor/${encodeURIComponent(r.name_key + "|" + (r.zip5 || ""))}">${esc(r.name)}</a>` : esc(r.name)}</strong><div class="small muted">${address(r)}</div>` },
     { h: "Details", f: (r) => [r.employer && `Employer: ${esc(r.employer)}`, r.occupation && `Occupation: ${esc(r.occupation)}`, r.employment_place && `Works in: ${esc(r.employment_place)}`, r.detail && esc(r.detail),
       r.valuation_basis && `Valued by: ${esc(r.valuation_basis)}`, r.authorizing_name && `Authorized by: ${esc(r.authorizing_name)}`, r.loan_balance != null && `Loan balance: ${money(r.loan_balance)}`, r.coborrower && `Co-borrower: ${esc(r.coborrower)}`]
       .filter(Boolean).map((x) => `<div class="small">${x}</div>`).join("") },
-    { h: "Amount", n: 1, f: (r) => money(r.amount, 2) + (r.total_to_date != null ? `<div class="small muted">${money(r.total_to_date)} to date</div>` : "") },
+    { h: "Amount", n: 1, f: (r) => (r.amount == null && r.amount_as_filed ? esc(r.amount_as_filed) : money(r.amount, 2)) + (r.total_to_date != null ? `<div class="small muted">${money(r.total_to_date)} to date</div>` : "") },
     { h: "", f: sbeLink },
   ], rows);
 }
