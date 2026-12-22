@@ -291,8 +291,8 @@ async function committeePage(code, params) {
       const cyc = (c.cycles || []).map((x) => ({ cycle: cycleLabel(x.c).replace(/^(\w{3})\w* /, "$1 "), raised: x.r, spent: x.s }));
       let topD = [], topP = [];
       if (tx) [topD, topP] = await Promise.all([
-        query(`select any_value(name) name, any_value(city) city, any_value(state) state, name_key || '|' || zip5 k, sum(amount) a, count(*) n from read_parquet(${tx}) where ${where} and sched in ('A','B') and latest and kind <> 'large' and name_key is not null group by name_key, zip5 order by a desc limit 25`),
-        query(`select any_value(name) name, name_key || '|' || zip5 k, sum(amount) a, count(*) n, any_value(detail) p from read_parquet(${tx}) where ${where} and sched = 'D' and latest and name_key is not null group by name_key, zip5 order by a desc limit 25`)]);
+        query(`select any_value(name) AS name, any_value(city) AS city, any_value(state) AS state, name_key || '|' || zip5 k, sum(amount) a, count(*) n from read_parquet(${tx}) where ${where} and sched in ('A','B') and latest and kind <> 'large' and name_key is not null group by name_key, zip5 order by a desc limit 25`),
+        query(`select any_value(name) AS name, name_key || '|' || zip5 k, sum(amount) a, count(*) n, any_value(detail) AS p from read_parquet(${tx}) where ${where} and sched = 'D' and latest and name_key is not null group by name_key, zip5 order by a desc limit 25`)]);
       body.innerHTML = `<div class="card"><h2>By election cycle</h2>${barChart(cyc, { x: "cycle", y: "raised", y2: "spent", label2: ["Raised", "Spent"] })}</div>
         <div class="grid g2"><div class="card"><h2>Top donors</h2>${donorMini(topD)}</div><div class="card"><h2>Top payees</h2>${table([
           { h: "Payee", f: (r) => `<a href="#/payee/${encodeURIComponent(r.k)}">${esc(r.name)}</a><div class="small muted">${esc(r.p || "")}</div>` },
