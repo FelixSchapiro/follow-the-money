@@ -1,8 +1,8 @@
 // Smoke test: open each page of the built site in Chromium and print what it shows (first lines) and any errors.
 import { chromium } from "playwright";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 const base = process.argv[2] || "http://127.0.0.1:8080/";
-const committees = JSON.parse(readFileSync("site/data/committees.json", "utf8"));
+const committees = existsSync("site/data/committees.json") ? JSON.parse(readFileSync("site/data/committees.json", "utf8")) : await (await fetch(base + "data/committees.json")).json();
 const top = committees[0].code;
 const pages = ["#/", "#/committees", "#/races", `#/committee/${top}`, `#/committee/${top}?tab=contributions`, `#/committee/${top}?tab=spending`,
   `#/committee/${top}?tab=other`, `#/committee/${top}?tab=reports`, "#/donors?q=smith john", "#/spending?q=facebook", "#/trends",
