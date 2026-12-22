@@ -1,0 +1,43 @@
+name: FEC download
+on:
+  schedule:
+    - cron: "17 * * * *"     # every hour
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Minutes to run"
+        default: "50"
+permissions:
+  contents: write
+concurrency:
+  group: fec-pull
+  cancel-in-progress: false
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - name: Load progress
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p fec
+          gh release view fec-state >/dev/null 2>&1 || gh release create fec-state --title "FEC download progress" --notes "Progress of the gradual FEC download. Machine-written." --latest=false
+          gh release download fec-state -p state.json -D fec || echo "Starting fresh"
+      - name: Download a batch
+        env:
+          FEC_API_KEY: ${{ secrets.FEC_API_KEY }}
+          FEC_BUDGET_MINUTES: ${{ inputs.minutes || '50' }}
+        run: python3 scripts/fec/pull.py
+      - name: Save records and progress
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          for d in fec/out/*/; do
+            [ -d "$d" ] || continue
+            s=$(basename "$d"); tag="fec-raw-$s"
+            ls "$d"*.jsonl.gz >/dev/null 2>&1 || continue
+            gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "FEC records $s" --notes "Raw OpenFEC records for $s, gathered gradually. Machine-written." --latest=false
+            gh release upload "$tag" "$d"*.jsonl.gz --clobber
+          done
+          [ -f fec/state.json ] && gh release upload fec-state fec/state.json --clobber
