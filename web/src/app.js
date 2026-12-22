@@ -17,6 +17,8 @@ const partyClass = (p) => { p = (p || "").toLowerCase(); return p.startsWith("de
 const normKey = (s) => (s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const sqlStr = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 const SCHED = { A: "Contribution", B: "In-kind contribution", C: "Refund, rebate or interest", D: "Expenditure", E: "Loan", F: "Debt", I: "Surplus funds" };
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const cycleLabel = (c) => { const m = String(c || "").match(/^(\d{1,2})\/(\d{4})$/); return m ? `${MONTHS[+m[1] - 1] || m[1]} ${m[2]}` : String(c || ""); };
 const cycleYear = (c) => { const m = String(c || "").match(/(\d{4})/); return m ? +m[1] : null; };
 const set = (html) => { app.innerHTML = html; window.scrollTo(0, 0); };
 const loading = (msg = "Loading…") => `<p class="loading">${esc(msg)}</p>`;
@@ -156,7 +158,7 @@ async function home() {
     <div class="stat"><div class="v">${date(meta.latest_submitted)}</div><div class="l">newest filing</div></div>
   </div>
   <div class="card"><h2>Money raised and spent each year</h2>${barChart(byYear, { x: "year", y: "raised", y2: "spent", label2: ["Raised", "Spent"] })}
-    <p class="small muted">From each committee's newest regular report. <a href="#/trends">More trends</a></p></div>
+    <p class="small muted">Adds up every committee's newest regular reports, so money passed from one committee to another counts at each step. <a href="#/trends">More trends</a></p></div>
   <div class="grid g2">
     <div class="card"><h2>Top recipients in ${esc(yr)}</h2>
       ${table([{ h: "Committee", f: (r) => clink(r.c) + `<div class="bar-inline" style="width:${(r.a / maxR * 100).toFixed(1)}%"></div>` }, { h: "Raised", n: 1, f: (r) => money(r.a) }],
@@ -231,11 +233,14 @@ async function racesPage(params) {
   set(loading());
   const list = await committees();
   const cand = list.filter((c) => c.candidate && c.cycles?.length);
-  const cycles = [...new Set(cand.flatMap((c) => c.cycles.map((x) => x.c)).filter(Boolean))].sort((a, b) => (cycleYear(b) || 0) - (cycleYear(a) || 0) || String(b).localeCompare(String(a)));
-  const c0 = params.get("cycle") || cycles[0];
+  const cycles = [...new Set(cand.flatMap((c) => c.cycles.map((x) => x.c)).filter((c) => c && c !== "0" && (cycleYear(c) || 0) > 1990))]
+    .sort((a, b) => (cycleYear(b) || 0) - (cycleYear(a) || 0) || (parseInt(b) || 0) - (parseInt(a) || 0));
+  const thisYear = new Date().getFullYear();
+  const defaultCycle = cycles.find((c) => (cycleYear(c) || 0) <= thisYear + 1) || cycles[0];
+  const c0 = params.get("cycle") || defaultCycle;
   set(`<h1>Races</h1><p class="sub">Candidate committees grouped by office and district for each election cycle. Totals come from each campaign's reports for that cycle.</p>
     <div class="card"><div class="filters">
-      <label>Election cycle<select id="cy">${cycles.map((c) => `<option ${c === c0 ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
+      <label>Election<select id="cy">${cycles.map((c) => `<option value="${esc(c)}" ${c === c0 ? "selected" : ""}>${esc(cycleLabel(c))}</option>`).join("")}</select></label>
       <label>Office or district<input type="search" id="of" placeholder="e.g. Senate, District 12"></label>
     </div><div id="res"></div></div>`);
   const cy = document.getElementById("cy"), of = document.getElementById("of"), res = document.getElementById("res");
@@ -283,7 +288,7 @@ async function committeePage(code, params) {
     const tx = txFiles.length ? await files(txFiles) : null;
     const where = `committee_code = ${sqlStr(code)}`;
     if (tab === "summary") {
-      const cyc = (c.cycles || []).map((x) => ({ cycle: x.c, raised: x.r, spent: x.s }));
+      const cyc = (c.cycles || []).map((x) => ({ cycle: cycleLabel(x.c).replace(/^(\w{3})\w* /, "$1 "), raised: x.r, spent: x.s }));
       let topD = [], topP = [];
       if (tx) [topD, topP] = await Promise.all([
         query(`select any_value(name) name, any_value(city) city, any_value(state) state, name_key || '|' || zip5 k, sum(amount) a, count(*) n from read_parquet(${tx}) where ${where} and sched in ('A','B') and latest and kind <> 'large' and name_key is not null group by name_key, zip5 order by a desc limit 25`),
@@ -505,7 +510,7 @@ async function trendsPage() {
       <div class="card"><h2>Gifts by size</h2>${stackChart(sizes, { x: "year", key: "bucket", val: "amount" })}</div>
     </div>
     <div class="card"><h2>Itemized contributions by month since 2012</h2>${barChart((t.by_month || []).map((r) => ({ ...r, m: r.month })), { x: "m", y: "amount" })}</div>
-    <p class="small muted">Yearly totals use each committee's newest regular report for that period, so amended reports and 24-hour reports aren't counted twice. Gift-level charts use itemized gifts over $100, which are the ones listed by name.</p>`);
+    <p class="small muted">Yearly totals add up every committee, so money passed between committees (for example from a PAC or party to a campaign, or through ActBlue or WinRed) counts at each step. They use each committee's newest regular report for that period, so amended reports and 24-hour reports aren't counted twice. Gift-level charts use itemized gifts over $100, which are the ones listed by name.</p>`);
 }
 
 async function about() {
