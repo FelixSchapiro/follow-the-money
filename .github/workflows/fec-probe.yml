@@ -1,0 +1,13 @@
+name: FEC probe
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/fec-probe.yml", "scripts/fec/probe.sh"]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/fec/probe.sh
+        env:
+          FEC_API_KEY: ${{ secrets.FEC_API_KEY }}
