@@ -577,4 +577,6 @@ meta = {
 dump("meta.json", meta)
 total = sum(os.path.getsize(p) for p in glob.glob(f"{OUT}/**/*", recursive=True) if os.path.isfile(p))
 log("site data bytes", total)
+meta_ns = json.load(open("normalize-stats.json")) if os.path.exists("normalize-stats.json") else {}
+print("NORMALIZE", {k: v for k, v in meta_ns.items() if k != "detail"})
 print(json.dumps({k: v for k, v in meta.items() if k != "files"}, default=str, indent=1))
