@@ -13,7 +13,7 @@ KEY = os.environ.get("FEC_API_KEY") or sys.exit("FEC_API_KEY is not set")
 BUDGET = float(os.environ.get("FEC_BUDGET_MINUTES", "50")) * 60
 RUN = os.environ.get("GITHUB_RUN_ID", str(int(time.time())))
 WORKERS = int(os.environ.get("FEC_WORKERS", "3"))
-BASE = "https://api.open.fec.gov/v1"
+BASE = os.environ.get("FEC_BASE", "https://api.open.fec.gov/v1")
 STATE = "fec/state.json"
 OUT = "fec/out"
 UA = "follow-the-money/1.0 (personal open-data project)"
@@ -28,6 +28,35 @@ def default_streams():
 
 state = json.load(open(STATE)) if os.path.exists(STATE) else {"streams": default_streams(), "rate": {}, "runs": []}
 rate = state.setdefault("rate", {})
+
+# Queue (Felix, Dec 22): finish the Virginia-donor download first, then
+#  1) list every federal committee based in Virginia,
+#  2) all receipts of those committees (covers donors from other states),
+#  3) all spending (Schedule B) of those committees.
+# Phase-2 streams wait until every phase-1 stream is done.
+if not state.get("phase2_queued"):
+    state["streams"].append({"id": "CMTE-VA", "endpoint": "committees", "params": {"state": "VA"}, "phase": 2,
+                             "cursor": {}, "done": False, "rows": 0, "pages": 0, "expected": None, "kind": "committee_list"})
+    state["phase2_queued"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+def add_committee_streams(committees):
+    """committees: list of [committee_id, [cycles with financial activity]]."""
+    cycles = sorted({c for _, cs in committees for c in cs}, reverse=True)
+    new = []
+    for cy in cycles:
+        for cid, cs in committees:
+            if cy in cs:
+                new.append({"id": f"A-cmte-{cid}-{cy}", "group": f"A-VAcmte-{cy}", "endpoint": "schedules/schedule_a",
+                            "params": {"committee_id": cid, "two_year_transaction_period": cy}, "phase": 3,
+                            "cursor": {}, "done": False, "rows": 0, "pages": 0, "expected": None})
+    for cy in cycles:
+        ids = [cid for cid, cs in committees if cy in cs]
+        for i in range(0, len(ids), 10):
+            new.append({"id": f"B-cmte-{cy}-{i // 10}", "group": f"B-VAcmte-{cy}", "endpoint": "schedules/schedule_b",
+                        "params": {"committee_id": ids[i:i + 10], "two_year_transaction_period": cy}, "phase": 4,
+                        "cursor": {}, "done": False, "rows": 0, "pages": 0, "expected": None})
+    state["streams"].extend(new)
+    print(f"Queued {len(new):,} streams for {len(committees):,} Virginia committees", flush=True)
 interval = rate.get("interval", 1.0)          # seconds between calls
 streak = 0
 stats = {"run": RUN, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "calls": 0, "rows": 0, "429": 0, "errors": 0}
@@ -56,7 +85,7 @@ def wait_turn():
 def call(endpoint, params):
     global interval, streak
     q = dict(params, api_key=KEY, per_page=100)
-    url = f"{BASE}/{endpoint}/?" + urllib.parse.urlencode(q)
+    url = f"{BASE}/{endpoint}/?" + urllib.parse.urlencode(q, doseq=True)
     for attempt in range(8):
         wait_turn()
         try:
@@ -99,20 +128,32 @@ taken = set()
 
 def next_stream():
     with lock:
+        open_phases = [st.get("phase", 1) for st in state["streams"] if not st["done"]]
+        if not open_phases:
+            return None
+        current = min(open_phases)   # never start a later phase while an earlier one is unfinished
         for st in state["streams"]:
-            if not st["done"] and st["id"] not in taken:
+            if not st["done"] and st["id"] not in taken and st.get("phase", 1) == current:
                 taken.add(st["id"]); return st
     return None
 
 def worker(n):
-    part = 0
+    # One output file per worker per group per run, so a release never collects
+    # more than a few files an hour even when streams are small (one committee each).
+    handles, counts = {}, {}
+    def out(folder):
+        if folder not in handles:
+            os.makedirs(f"{OUT}/{folder}", exist_ok=True)
+            path = f"{OUT}/{folder}/{RUN}-{n}.jsonl.gz"
+            handles[folder] = (gzip.open(path, "wt", encoding="utf-8"), path); counts[folder] = 0
+        return handles[folder][0]
     while time.time() < t_end:
         s = next_stream()
         if s is None:
-            return
-        os.makedirs(f"{OUT}/{s['id']}", exist_ok=True)
-        path = f"{OUT}/{s['id']}/{RUN}-{n}-{part}.jsonl.gz"; part += 1
-        fh = gzip.open(path, "wt", encoding="utf-8")
+            break
+        folder = s.get("group", s["id"])
+        fh = out(folder)
+        found = []
         written = 0
         while time.time() < t_end:
             data = call(s["endpoint"], {**s["params"], **s["cursor"]})
@@ -122,22 +163,33 @@ def worker(n):
             pag = data.get("pagination") or {}
             for r in res:
                 fh.write(json.dumps(flatten(r), separators=(",", ":")) + "\n")
+                if s.get("kind") == "committee_list":
+                    found.append([r["committee_id"], sorted(set(r.get("cycles_has_financial") or r.get("cycles") or []))])
             with lock:
                 if s["expected"] is None:
                     s["expected"] = pag.get("count")
                 written += len(res); s["rows"] += len(res); s["pages"] += 1; stats["rows"] += len(res)
                 last = pag.get("last_indexes")
-                if not res or not last:
+                page, pages = pag.get("page"), pag.get("pages")
+                if res and last:
+                    s["cursor"] = {k: v for k, v in last.items() if v is not None}
+                elif res and not last and page and pages and page < pages:
+                    s["cursor"] = {"page": page + 1}      # page-numbered endpoints (committee list)
+                else:
                     s["done"] = True
                     print(f"{s['id']}: finished, {s['rows']:,} rows", flush=True)
-                else:
-                    s["cursor"] = {k: v for k, v in last.items() if v is not None}
+                if s.get("kind") == "committee_list":
+                    state.setdefault("va_committees", []).extend(found); found = []
+                    if s["done"]:
+                        add_committee_streams(state["va_committees"])
                 if s["pages"] % 500 == 0:
                     print(f"{s['id']}: {s['rows']:,} of ~{s['expected'] or 0:,} rows; {interval:.2f}s between calls", flush=True)
             if s["done"]:
                 break
+        counts[folder] += written
+    for folder, (fh, path) in handles.items():
         fh.close()
-        if written == 0:
+        if counts[folder] == 0:
             os.remove(path)
 
 threads = [threading.Thread(target=worker, args=(i,)) for i in range(WORKERS)]
