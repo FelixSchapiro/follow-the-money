@@ -2,18 +2,10 @@ name: probe
 on:
   workflow_dispatch:
   push:
-    paths: [".github/workflows/probe.yml", "scripts/probe.py"]
+    paths: [".github/workflows/probe.yml", "scripts/probe.sh"]
 jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Why 403
-        run: |
-          for u in https://apps.elections.virginia.gov/SBE_CSV/CF/ https://www.elections.virginia.gov/candidatepac-info/reporting/ https://cfreports.elections.virginia.gov/; do
-            echo "=== $u (project UA)"
-            curl -sS -m 60 -D - -o body.txt -A "va-follow-the-money/0.1 (personal open-data project)" "$u" | head -20
-            head -c 600 body.txt; echo
-          done
-          echo "=== robots"
-          curl -sS -m 60 https://apps.elections.virginia.gov/robots.txt | head -30
+      - run: bash scripts/probe.sh 2026_12 2025_10 2024_01 2012_03 2011 2005
