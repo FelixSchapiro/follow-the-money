@@ -8,4 +8,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: bash scripts/probe.sh 2026_12 2025_10 2024_01 2012_03 2011 2005
+      - run: bash scripts/probe.sh 2011 1999
