@@ -14,10 +14,12 @@ const STATES = {
         link: (r, sched) => r.report_id > 0 ? `${SBE}Schedule${sched || "A"}/${r.report_id}` : null },
   il: { code: "il", abbr: "IL", name: "Illinois", agency: "Illinois State Board of Elections", since: "1994",
         source: "https://elections.il.gov/CampaignDisclosure/DownloadCampaignDisclosureData.aspx", sourceText: "the Board's disclosure data files, refreshed daily", link: () => null },
+  tx: { code: "tx", abbr: "TX", name: "Texas", agency: "Texas Ethics Commission", since: "2000",
+        source: "https://www.ethics.texas.gov/data-reports/campaign-finance/downloadable-database/", sourceText: "the Commission's full campaign finance database, refreshed nightly", link: () => null },
   pa: { code: "pa", abbr: "PA", name: "Pennsylvania", agency: "Pennsylvania Department of State", since: "2000",
         source: "https://www.pa.gov/agencies/dos/resources/voting-and-elections-resources/campaign-finance-data", sourceText: "the Department's yearly full exports of campaign finance reports", link: () => null },
 };
-const ST = STATES[(location.pathname.match(/\/(il|pa)\//) || [])[1] || "va"];
+const ST = STATES[(location.pathname.match(/\/(il|pa|tx|wa|co)\//) || [])[1] || "va"];
 if (ST.code !== "va") {
   document.title = `Follow the Money: ${ST.name} campaign finance`;
   document.querySelector(".brand small").textContent = ST.name;
