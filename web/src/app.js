@@ -24,10 +24,12 @@ const STATES = {
         source: "https://www.pa.gov/agencies/dos/resources/voting-and-elections-resources/campaign-finance-data", sourceText: "the Department's yearly full exports of campaign finance reports", link: () => null },
   ca: { code: "ca", abbr: "CA", name: "California", agency: "California Secretary of State", since: "2000",
         source: "https://www.sos.ca.gov/campaign-lobbying/helpful-resources/raw-data-campaign-finance-and-lobbying-activity", sourceText: "the Cal-Access raw data export, refreshed daily (city, state and ZIP for donors; no street addresses)", link: () => null },
+  in: { code: "in", abbr: "IN", name: "Indiana", agency: "Indiana Election Division", since: "2000",
+        source: "https://campaignfinance.in.gov/PublicSite/Reporting/DataDownload.aspx", sourceText: "the Division's yearly bulk files of contributions and expenditures, grouped by committee and year", link: () => null },
   mn: { code: "mn", abbr: "MN", name: "Minnesota", agency: "Minnesota Campaign Finance Board", since: "2015",
         source: "https://cfb.mn.gov/reports-and-data/self-help/data-downloads/campaign-finance/", sourceText: "the Board's downloads of itemized contributions and spending over $200, grouped by committee and year", link: () => null },
 };
-const ST = STATES[(location.pathname.match(/\/(il|pa|tx|wa|co|ca|mn)\//) || [])[1] || "va"];
+const ST = STATES[(location.pathname.match(/\/(il|pa|tx|wa|co|ca|mn|in)\//) || [])[1] || "va"];
 if (ST.code !== "va") {
   document.title = `Follow the Money: ${ST.name} campaign finance`;
   document.querySelector(".brand small").textContent = ST.name;
