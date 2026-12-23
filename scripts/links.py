@@ -4,7 +4,7 @@ Kinds of link (each stored in both directions, a -> b):
   gave / got   money between committees: a donor or payee name that exactly matches a
                committee's registered name (only names used by one committee)
   vendor       both paid the same business (same name and ZIP)
-  staff        both paid the same person (same name and ZIP)
+  staff        both paid the same person (same name and ZIP), refunds to donors left out
   email, phone, address
                same filing email, phone, or mailing address on their SBE reports
   authorizer   the same name signed off on spending (name match only)
@@ -56,6 +56,8 @@ def build_links(con, q, log, PQ, OUT, max_bytes):
       sum(amount) amt, count(*) n
     from tx where sched = 'D' and latest and name_key is not null
       and name_key not in (select k from cname where n = 1)
+      -- refunds of contributions go back to donors, not to staff or vendors
+      and not regexp_matches(lower(coalesce(detail, '')), 'refund|return(ed)? (of )?contrib|contribution return|chargeback|overpay')
     group by 1, 2
     """)
     con.execute("create or replace table pk_stats as select pk, count(*) payers from pay group by 1")

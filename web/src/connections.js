@@ -53,30 +53,33 @@ export function connectionsModule(h) {
 
   function draw(center, nodes, edges) {
     const W = 760, H = 560;
-    const ns = nodes.map((n) => ({ ...n, r: 5 + Math.min(22, Math.sqrt(Math.max(0, cmap().get(n.id)?.raised || 0)) / 90) }));
-    const c0 = ns.find((n) => n.id === center); if (c0) { c0.fx = W / 2; c0.fy = H / 2; }
+    const ns = nodes.map((n) => ({ ...n, r: 4 + Math.min(11, Math.sqrt(Math.max(0, cmap().get(n.id)?.raised || 0)) / 1200) }));
     const maxS = Math.max(1, ...edges.map((e) => e.s));
     const es = edges.map((e) => ({ ...e }));
     const sim = forceSimulation(ns)
-      .force("link", forceLink(es).id((d) => d.id).distance((e) => 150 - 80 * (e.s / maxS)).strength(0.5))
-      .force("charge", forceManyBody().strength(-260))
+      .force("link", forceLink(es).id((d) => d.id).distance((e) => (e.center ? 230 : 160) - 110 * (e.s / maxS)).strength((e) => e.center ? 0.6 : 0.08))
+      .force("charge", forceManyBody().strength(-500))
       .force("center", forceCenter(W / 2, H / 2))
-      .force("collide", forceCollide().radius((d) => d.r + 4))
+      .force("collide", forceCollide().radius((d) => d.r + 16))
       .stop();
-    for (let i = 0; i < 400; i++) sim.tick();
-    for (const n of ns) { n.x = Math.max(n.r + 4, Math.min(W - n.r - 4, n.x)); n.y = Math.max(n.r + 4, Math.min(H - n.r - 4, n.y)); }
-    const labelled = new Set([center, ...[...ns].sort((a, b) => (b.strength || 0) - (a.strength || 0)).slice(0, 12).map((n) => n.id)]);
+    for (let i = 0; i < 500; i++) sim.tick();
+    // fit the layout to the frame
+    const pad = 46, xs = ns.map((n) => n.x), ys = ns.map((n) => n.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const k = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, y1 - y0));
+    for (const n of ns) { n.x = pad + (n.x - x0) * k + ((W - 2 * pad) - (x1 - x0) * k) / 2; n.y = pad + (n.y - y0) * k + ((H - 2 * pad) - (y1 - y0) * k) / 2; }
+    const labelled = new Set([center, ...[...ns].sort((a, b) => (b.strength || 0) - (a.strength || 0)).slice(0, 10).map((n) => n.id)]);
     let s = `<svg class="net" viewBox="0 0 ${W} ${H}" role="img" aria-label="Map of connected committees">`;
     for (const e of es) {
       const col = KINDS[e.g]?.color || "#94a3b8";
-      s += `<line x1="${e.source.x.toFixed(1)}" y1="${e.source.y.toFixed(1)}" x2="${e.target.x.toFixed(1)}" y2="${e.target.y.toFixed(1)}" stroke="${col}" stroke-opacity="${e.center ? 0.75 : 0.3}" stroke-width="${(0.8 + 4 * e.s / maxS).toFixed(2)}"><title>${esc(cname(e.source.id))} and ${esc(cname(e.target.id))}: ${esc(e.kinds.map((k) => KINDS[groupOf(k)]?.label).filter((v, i, a) => v && a.indexOf(v) === i).join(", "))}</title></line>`;
+      s += `<line x1="${e.source.x.toFixed(1)}" y1="${e.source.y.toFixed(1)}" x2="${e.target.x.toFixed(1)}" y2="${e.target.y.toFixed(1)}" stroke="${col}" stroke-opacity="${e.center ? 0.7 : 0.16}" stroke-width="${(e.center ? 1.2 + 4 * e.s / maxS : 0.8 + 2 * e.s / maxS).toFixed(2)}"><title>${esc(cname(e.source.id))} and ${esc(cname(e.target.id))}: ${esc(e.kinds.map((k) => KINDS[groupOf(k)]?.label).filter((v, i, a) => v && a.indexOf(v) === i).join(", "))}</title></line>`;
     }
     for (const n of ns) {
       const c = cmap().get(n.id);
       const nm = cname(n.id);
       s += `<a href="#/connections/${encodeURIComponent(n.id)}"><g class="node ${nodeClass(c)}${n.id === center ? " center" : ""}">
         <circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${n.r.toFixed(1)}"><title>${esc(nm)}${c?.raised ? " · raised " + esc(short$(c.raised)) : ""}</title></circle>
-        ${labelled.has(n.id) ? `<text x="${n.x.toFixed(1)}" y="${(n.y + n.r + 12).toFixed(1)}" text-anchor="middle">${esc(nm.length > 30 ? nm.slice(0, 28) + "…" : nm)}</text>` : ""}</g></a>`;
+        ${labelled.has(n.id) ? `<text x="${n.x.toFixed(1)}" y="${(n.y + n.r + 12).toFixed(1)}" text-anchor="middle">${esc(nm.length > 26 ? nm.slice(0, 24) + "…" : nm)}</text>` : ""}</g></a>`;
     }
     s += `</svg>`;
     const legend = `<div class="legend">${Object.values(KINDS).map((k) => `<span><i style="background:${k.color}"></i>${esc(k.label)}</span>`).join("")}</div>
