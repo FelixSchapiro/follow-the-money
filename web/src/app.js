@@ -32,10 +32,12 @@ const STATES = {
         source: "https://nadc-e.nebraska.gov/PublicSite/DataDownload.aspx", sourceText: "the Commission's yearly data extracts (its current system starts in 2021), grouped by committee and filing day", link: () => null },
   hi: { code: "hi", abbr: "HI", name: "Hawaii", agency: "Hawaii Campaign Spending Commission", since: "2008",
         source: "https://opendata.hawaii.gov/organization/campaign-spending-commission", sourceText: "the Commission's files on the state open data portal, grouped by committee and election period", link: () => null },
+  nm: { code: "nm", abbr: "NM", name: "New Mexico", agency: "New Mexico Secretary of State", since: "2020",
+        source: "https://login.cfis.sos.state.nm.us/#/dataDownload", sourceText: "the Campaign Finance Information System's data download (its current system starts in 2020)", link: () => null },
   mn: { code: "mn", abbr: "MN", name: "Minnesota", agency: "Minnesota Campaign Finance Board", since: "2015",
         source: "https://cfb.mn.gov/reports-and-data/self-help/data-downloads/campaign-finance/", sourceText: "the Board's downloads of itemized contributions and spending over $200, grouped by committee and year", link: () => null },
 };
-const ST = STATES[(location.pathname.match(/\/(il|pa|tx|wa|co|ca|mn|in|ok|ne|hi)\//) || [])[1] || "va"];
+const ST = STATES[(location.pathname.match(/\/(il|pa|tx|wa|co|ca|mn|in|ok|ne|hi|nm)\//) || [])[1] || "va"];
 if (ST.code !== "va") {
   document.title = `Follow the Money: ${ST.name} campaign finance`;
   document.querySelector(".brand small").textContent = ST.name;
