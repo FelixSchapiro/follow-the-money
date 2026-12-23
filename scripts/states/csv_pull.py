@@ -13,6 +13,9 @@ SOURCES = {
          ("loans", "socrata:Loans to Candidates and Political Committees")],
   # Texas Ethics Commission full campaign finance database (one ZIP of many CSVs, updated nightly)
   "tx": [("zip", "https://prd.tecprd.ethicsefile.com/public/cf/public/TEC_CF_CSV.zip")],
+  # Colorado TRACER bulk files, one ZIP per year and type
+  "co": [(f"{y}_{k}", f"https://tracer.sos.colorado.gov/PublicSite/Docs/BulkDataDownloads/{y}_{k}Data.csv.zip")
+         for y in range(2000, 2027) for k in ("Contribution", "Expenditure", "Loan")],
 }
 st = sys.argv[1]
 d = f"states/{st}"; os.makedirs(d, exist_ok=True)
