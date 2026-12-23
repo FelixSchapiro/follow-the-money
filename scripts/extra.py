@@ -125,8 +125,14 @@ def build(con, log, PQ, OUT):
               lower(regexp_extract(regexp_replace(key(candidate_name), ' (jr|sr|ii|iii|iv)$', ''), '(\\S+)$')) l
             from 'elections/results.parquet'
             where candidate_name is not null and not regexp_matches(lower(candidate_name), '^(write-?ins?|total|undervotes|overvotes|blank|scattering)')),
-          m as (select r.contest_id, r.candidate, min(c.code) code, count(distinct c.code) n from r join cand_keys c on c.l = r.l and c.f = r.f
-                  and abs(coalesce(try_cast(regexp_extract(c.latest_cycle, '(\\d{{4}})') as int), year(r.date)) - year(r.date)) <= 4 group by 1, 2)
+          m0 as (select r.contest_id, r.candidate, c.code,
+                  abs(coalesce(try_cast(regexp_extract(c.latest_cycle, '(\\d{{4}})') as int), year(r.date)) - year(r.date)) dd
+                  from r join cand_keys c on c.l = r.l and c.f = r.f),
+          -- A candidate often has several committees (one per office run). Keep the one whose cycle is closest to the
+          -- election; only a tie at that distance (most likely two different people) leaves the race unmatched.
+          m as (select contest_id, candidate, min(code) code, count(distinct code) n from m0
+                  where dd <= 4 and dd = (select min(dd) from m0 x where x.contest_id = m0.contest_id and x.candidate = m0.candidate)
+                  group by 1, 2)
           select r.* exclude (f, l), year(r.date) "year", case when m.n = 1 then m.code end code
           from r left join m using (contest_id, candidate) order by date desc, office, district, votes desc)
           to '{PQ}/elections.parquet' (format parquet, compression zstd)""")
@@ -134,5 +140,7 @@ def build(con, log, PQ, OUT):
           from '{PQ}/elections.parquet' group by 1 order by 1 desc""")
         dump(OUT, "elections_years.json", yrs)
         out["elections"] = "elections.parquet"
+        log("statewide 2025 check", rows(con, f"""select candidate, code from '{PQ}/elections.parquet'
+          where "year" = 2025 and district = 'Virginia' and election_type = 'General'"""))
         log("election results", sum(y["candidates"] for y in yrs), "candidate rows,", sum(y["matched"] for y in yrs), "matched to committees")
     return out
