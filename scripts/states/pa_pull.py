@@ -1,7 +1,7 @@
 """Pennsylvania Department of State campaign finance full exports, one ZIP per year (2000 on).
 Each year's five files are saved as Parquet in states/pa/<kind>_<year>.parquet. Years already
 saved are skipped unless the source file changed (tracked by Last-Modified in states/pa/seen.txt)."""
-import datetime, glob, os, re, shutil, subprocess, sys, zipfile, duckdb
+import csv, datetime, glob, os, re, shutil, subprocess, sys, zipfile, duckdb
 
 UA = "va-follow-the-money/1.0 (personal open-data project)"
 URL = "https://www.pa.gov/content/dam/copapwp-pagov/en/dos/resources/voting-and-elections/campaign-finance/campaign-finance-data/{}.zip"
@@ -57,12 +57,17 @@ for y in range(2000, datetime.date.today().year + 1):
         kind = os.path.basename(f).split("_")[0].lower()
         if kind not in COLS: print(y, "unknown file", f, flush=True); continue
         first = open(f, encoding="utf-8").readline()
-        bad = rewrite(f, len(COLS[kind].split(",")))
+        full = COLS[kind].split(",")
+        # The 2002 export has no header and leaves out the report id and submitted date (the first and fourth columns).
+        short = [c for c in full if c.lower() not in ("campaignfinanceid", "submitteddate")]
+        n0 = len(next(csv.reader([first])))
+        layout = short if (not first.upper().startswith("CAMPAIGNFINANCEID") and n0 == len(short)) else full
+        bad = rewrite(f, len(layout))
         print(y, kind, "lines with an unexpected field count:", bad, flush=True)
         has_header = first.upper().startswith("CAMPAIGNFINANCEID")
         # Use the file's own header when it has one: older years leave out columns (Section, for example)
         # that the current layout has, and imposing the current layout would shift every value after the gap.
-        names = [c.strip().strip('"') for c in first.strip().split(",")] if has_header else COLS[kind].split(",")
+        names = [c.strip().strip('"') for c in first.strip().split(",")] if has_header else layout
         if has_header and len(names) != len(COLS[kind].split(",")):
             print(y, kind, "header differs from the current layout:", names, flush=True)
         try:

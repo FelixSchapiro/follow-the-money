@@ -26,7 +26,7 @@ con.executemany("insert into pa_office values (?, ?)", list(OFFICES.items()))
 con.execute(rf"""
 create or replace table reports as
 select * from (
-select try_cast(CampaignfinanceID as bigint) report_id, concat_ws('|', FILERID, EYEAR, CYCLE) report_uid, 'modern' era, null::varchar folder,
+select coalesce(try_cast(CampaignfinanceID as bigint), hash(concat_ws('|', FILERID, EYEAR, CYCLE)) % 9000000000000000) report_id, concat_ws('|', FILERID, EYEAR, CYCLE) report_uid, 'modern' era, null::varchar folder,
   t(FILERID) committee_code, t(FILERNAME) committee_name, {case_type} committee_type,
   case when FILERTYPE = '1' then t(FILERNAME) end candidate_name, t(PARTY) party, coalesce(m.label, t(OFFICE)) office, case when try_cast(DISTRICT as int) > 0 then t(DISTRICT) end district,
   null::boolean is_statewide, null::boolean is_general_assembly, null::boolean is_local, null::varchar fec_number,
@@ -38,7 +38,7 @@ select try_cast(CampaignfinanceID as bigint) report_id, concat_ws('|', FILERID, 
   t(ADDRESS1) address1, t(ADDRESS2) address2, null::varchar address3, t(CITY) city, t(STATE) state, t(ZIPCODE) zip,
   t(PHONE) submitter_phone, null::varchar submitter_email, null::varchar account_id, null::boolean is_xml_upload,
   n(MONETARY) monetary, n(INKIND) inkind
-from {pap('filer')} left join pa_office m on m.code = upper(trim(OFFICE)) where try_cast(CampaignfinanceID as bigint) is not null)
+from {pap('filer')} left join pa_office m on m.code = upper(trim(OFFICE)) where t(FILERID) is not null)
 qualify row_number() over (partition by report_id order by submitted desc nulls last) = 1
 """)
 # Reports have no period dates; give each one an end date from its filing date so pages can order them.
@@ -58,23 +58,23 @@ select case when Section like 'II%' then 'B' else 'A' end sched, {PERSON.format(
   t(ENAME) employer, t(OCCUPATION) occupation, t(concat_ws(', ', t(ECITY), t(ESTATE))) employment_place,
   ymd(x.d) date, n(x.a) amount, null::double total_to_date, t(CONTDESC) detail,
   null::varchar valuation_basis, null::varchar authorizing_name, null::double loan_balance, null::varchar coborrower,
-  concat(CampaignFinanceID, '-', x.i) record_id, x.d date_raw, x.a amount_raw,
-  try_cast(CampaignFinanceID as bigint) report_id, null::varchar folder, t(FilerID) committee_code
+  concat(coalesce(CampaignFinanceID, concat_ws('|', FilerID, EYEAR, CYCLE)), '-', x.i) record_id, x.d date_raw, x.a amount_raw,
+  coalesce(try_cast(CampaignFinanceID as bigint), hash(concat_ws('|', FilerID, EYEAR, CYCLE)) % 9000000000000000) report_id, null::varchar folder, t(FilerID) committee_code
 from c where x.i = 1 or coalesce(n(x.a), 0) <> 0
 union all
 select 'C' sched, {PERSON.format(n='RECNAME')}, null is_individual, t(ADDRESS1), t(ADDRESS2), t(CITY), t(STATE), t(ZIPCODE),
   null, null, null, ymd(RECDATE), n(RECAMT), null, t(RECDESC), null, null, null, null, null, RECDATE, RECAMT,
-  try_cast(CampaignFinanceID as bigint), null, t(FILERID)
+  coalesce(try_cast(CampaignFinanceID as bigint), hash(concat_ws('|', FILERID, EYEAR, CYCLE)) % 9000000000000000), null, t(FILERID)
 from {pap('receipt')}
 union all
 select 'D' sched, {PERSON.format(n='EXPNAME')}, null, t(ADDRESS1), t(ADDRESS2), t(CITY), t(STATE), t(ZIPCODE),
   null, null, null, ymd(EXPDATE), n(EXPAMT), null, t(EXPDESC), null, null, null, null, null, EXPDATE, EXPAMT,
-  try_cast(CampaignFinanceID as bigint), null, t(FILERID)
+  coalesce(try_cast(CampaignFinanceID as bigint), hash(concat_ws('|', FILERID, EYEAR, CYCLE)) % 9000000000000000), null, t(FILERID)
 from {pap('expense')}
 union all
 select 'F' sched, {PERSON.format(n='DBTNAME')}, null, t(ADDRESS1), t(ADDRESS2), t(CITY), t(STATE), t(ZIPCODE),
   null, null, null, ymd(DBTDATE), n(DBTAMT), null, t(DBTDESC), null, null, null, null, null, DBTDATE, DBTAMT,
-  try_cast(CampaignFinanceID as bigint), null, t(FILERID)
+  coalesce(try_cast(CampaignFinanceID as bigint), hash(concat_ws('|', FILERID, EYEAR, CYCLE)) % 9000000000000000), null, t(FILERID)
 from {pap('debt')}
 """)
 con.execute("create or replace table tx_legacy as select * from tx_modern limit 0")
