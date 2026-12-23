@@ -35,13 +35,35 @@ def socrata(title):
     for x in json.loads(r.stdout).get("results", []):
         if x["resource"]["name"].strip().lower() == title.lower() and x["resource"].get("type") == "dataset":
             print(title, "->", x["resource"]["id"], flush=True)
-            return f"https://data.wa.gov/api/views/{x['resource']['id']}/rows.csv?accessType=DOWNLOAD"
+            return "soda:" + x["resource"]["id"]
     print(title, "not found in catalog", [x["resource"]["name"] for x in json.loads(r.stdout).get("results", [])][:10], flush=True)
+
+def soda_pages(rid, out, page=50000):
+    """Download a whole Socrata table through its paged CSV endpoint (the bulk export link answers 410)."""
+    import time
+    off, n = 0, 0
+    with open(out, "wb") as w:
+        while True:
+            u = f"https://data.wa.gov/resource/{rid}.csv?$limit={page}&$offset={off}&$order=:id"
+            r = subprocess.run(["curl", "-sS", "--retry", "5", "--retry-delay", "10", "--max-time", "600", "-A", UA, "-w", "%{http_code}", "-o", out + ".part", u], capture_output=True, text=True)
+            if r.stdout != "200": print(rid, "page failed at", off, r.stdout, flush=True); return False
+            with open(out + ".part", "rb") as fh:
+                head = fh.readline()
+                rows = fh.read()
+            if off == 0: w.write(head)
+            if not rows.strip(): break
+            w.write(rows if rows.endswith(b"\n") else rows + b"\n")
+            k = rows.count(b"\n"); n += k; off += page
+            if off % 1000000 == 0: print(rid, "rows so far", off, flush=True)
+            time.sleep(0.5)
+    os.remove(out + ".part"); print(rid, "pages done", off, flush=True); return True
 
 for name, url in SOURCES[st]:
     if url.startswith("socrata:"):
-        url = socrata(url[8:])
-        if not url: ok = False; continue
+        rid = socrata(url[8:])
+        if not rid: ok = False; continue
+        if not soda_pages(rid[5:], f"{d}/{name}.csv"): ok = False; continue
+        to_parquet(f"{d}/{name}.csv", name); continue
     out = f"{d}/{name}.download"
     r = subprocess.run(["curl", "-sSL", "--retry", "4", "--max-time", "3600", "-A", UA, "-o", out, "-w", "%{http_code}", url], capture_output=True, text=True)
     if r.stdout != "200":

@@ -21,7 +21,7 @@ for y in range(2000, datetime.date.today().year + 1):
     lm = next((l.split(":", 1)[1].strip() for l in head.splitlines() if l.lower().startswith("last-modified")), "")
     if " 200" not in head:
         print(y, "not available", flush=True); continue
-    if seen.get(str(y)) == lm and len(glob.glob(f"states/pa/*_{y}.parquet")) >= 3:
+    if os.environ.get("FORCE") != "1" and seen.get(str(y)) == lm and len(glob.glob(f"states/pa/*_{y}.parquet")) >= 3:
         print(y, "unchanged", lm, flush=True); continue
     z = f"states/pa/{y}.zip"
     r = subprocess.run(["curl", "-sSL", "--retry", "4", "--max-time", "1200", "-A", UA, "-o", z, "-w", "%{http_code}", URL.format(y)], capture_output=True, text=True)
@@ -32,6 +32,9 @@ for y in range(2000, datetime.date.today().year + 1):
     print(y, "files", [os.path.relpath(x, d) for x in glob.glob(f"{d}/**/*", recursive=True)], flush=True)
     for f in glob.glob(f"{d}/**/*.txt", recursive=True):
         subprocess.run(f"iconv -f latin1 -t utf-8 '{f}' > '{f}.u' && mv '{f}.u' '{f}'", shell=True, check=True)
+        # Some names hold a bare double quote (Martin"s, 2.5" BUTTONS) that the files don't escape; it would
+        # swallow the rest of the file into one field. A quote with no comma on either side becomes an apostrophe.
+        subprocess.run(["perl", "-pi", "-e", r"""s/(?<=[^,\n])"(?=[^,\r\n])/'/g""", f], check=True)
         kind = os.path.basename(f).split("_")[0].lower()
         if kind not in COLS: print(y, "unknown file", f, flush=True); continue
         first = open(f, encoding="latin-1").readline()
