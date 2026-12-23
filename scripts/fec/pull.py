@@ -39,6 +39,14 @@ if not state.get("phase2_queued"):
                              "cursor": {}, "done": False, "rows": 0, "pages": 0, "expected": None, "kind": "committee_list"})
     state["phase2_queued"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
+# Queue (Felix, Dec 23): after all of the above, outside spending (independent expenditures,
+# Schedule E) on Virginia races, about 34,000 records. Phase 5, so it waits for phases 1-4.
+if not state.get("phase5_queued"):
+    state["streams"].append({"id": "E-VAraces", "group": "E-VAraces", "endpoint": "schedules/schedule_e",
+                             "params": {"candidate_office_state": "VA"}, "phase": 5,
+                             "cursor": {}, "done": False, "rows": 0, "pages": 0, "expected": None})
+    state["phase5_queued"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
 def add_committee_streams(committees):
     """committees: list of [committee_id, [cycles with financial activity]]."""
     cycles = sorted({c for _, cs in committees for c in cs}, reverse=True)
