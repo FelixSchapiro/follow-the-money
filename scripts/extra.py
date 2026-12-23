@@ -109,7 +109,9 @@ def build(con, log, PQ, OUT):
         log("state contractors who give", len(cs))
 
     # ---------- election results ----------
-    if os.path.exists("elections/results.parquet"):
+    if not os.path.exists("elections/results.parquet"):
+        dump(OUT, "elections_years.json", [])
+    else:
         con.execute("""create or replace table cand_keys as
           select code, candidate, latest_cycle, lower(regexp_extract(key(candidate), '^(\\S+)')) f,
             lower(regexp_extract(regexp_replace(key(candidate), ' (jr|sr|ii|iii|iv)$', ''), '(\\S+)$')) l
