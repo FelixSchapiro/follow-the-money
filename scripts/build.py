@@ -296,20 +296,24 @@ def split_sorted(fn, prefix):
     path = f"{PQ}/{fn}"
     if os.path.getsize(path) <= MAX_FILE_BYTES:
         return [fn]
+    # Number the rows once, then cut by row ranges, so a retry with more parts doesn't re-sort the whole list.
+    con.execute(f"create or replace temp table _split as select row_number() over (order by name_key, zip5) _rn, * from read_parquet('{path}')")
+    total = q("select count(*) from _split")[0][0]
     k = int(os.path.getsize(path) // MAX_FILE_BYTES) + 1
     while True:
-        out = []
+        out, sizes = [], []
         for i in range(k):
             name = f"{prefix}_{i+1}.parquet"
-            con.execute(f"""copy (select * exclude (grp) from (select *, ntile({k}) over (order by name_key, zip5) grp
-               from read_parquet('{path}')) where grp = {i+1} order by name_key, zip5)
+            lo, hi = total * i // k, total * (i + 1) // k
+            con.execute(f"""copy (select * exclude (_rn) from _split where _rn > {lo} and _rn <= {hi} order by _rn)
                to '{PQ}/{name}' (format parquet, compression zstd, row_group_size 20000)""")
-            out.append(name)
-        if all(os.path.getsize(f"{PQ}/{o}") <= MAX_FILE_BYTES for o in out):
+            out.append(name); sizes.append(os.path.getsize(f"{PQ}/{name}"))
+        if max(sizes) <= MAX_FILE_BYTES:
             break
         for o in out:
             os.remove(f"{PQ}/{o}")
-        k += 1   # parts compress unevenly, so add one and try again
+        k = int(k * max(sizes) / MAX_FILE_BYTES * 1.05) + 1   # parts compress unevenly: size up from the biggest one
+    con.execute("drop table _split")
     os.remove(path)
     return out
 donor_files = split_sorted("donors.parquet", "donors")
