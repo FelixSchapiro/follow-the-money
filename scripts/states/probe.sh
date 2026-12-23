@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
-# Eighth round: read how New Mexico's and Vermont's data download pages call their servers.
+# Eighth round (again): read how New Mexico's and Vermont's data download pages call their servers.
 UA="follow-the-money probe (personal project)"
-ctx() { app=$1; pat=$2; curl -sSL -A "$UA" --max-time 45 "$app/" -o /tmp/a.html
-  for js in $(grep -oE '(src|href)="[^"]+\.js[^"]*"' /tmp/a.html | cut -d'"' -f2); do case $js in http*) u=$js;; /*) u=$app$js;; *) u=$app/$js;; esac
-    curl -sSL -A "$UA" --max-time 45 "$u" | grep -oE ".{0,400}$pat.{0,500}" | head -4; done; }
-echo "=== NM partial"; curl -sSL -A "$UA" --max-time 45 https://login.cfis.sos.state.nm.us/modules/partials/public/dataDownload.html | sed 's/<[^>]*>/ /g' | tr -s ' \n' | head -c 3000; echo
-echo "=== NM js"; ctx https://login.cfis.sos.state.nm.us "GetCSVDownloadReport"
-echo "=== NM js2"; ctx https://login.cfis.sos.state.nm.us "dataDownloadController"
-echo "=== VT js"; ctx https://campaignfinance.vermont.gov "GetExportPublicDownloadData"
-echo "=== VT js2"; ctx https://campaignfinance.vermont.gov "PublicDownLoadDataSearch"
+cat > /tmp/ctx.py <<'PY'
+import re, sys, subprocess
+app, pats = sys.argv[1], sys.argv[2:]
+ua = "follow-the-money probe (personal project)"
+get = lambda u: subprocess.run(["curl", "-sSL", "-A", ua, "--max-time", "45", u], capture_output=True, text=True, errors="replace").stdout
+h = get(app + "/")
+for js in re.findall(r'(?:src|href)="([^"]+\.js[^"]*)"', h):
+    u = js if js.startswith("http") else (app + js if js.startswith("/") else app + "/" + js)
+    s = get(u)
+    for p in pats:
+        for m in list(re.finditer(re.escape(p), s))[:3]:
+            print("--", js[-40:], p, ":", s[max(0, m.start() - 500): m.end() + 600].replace("\n", " "))
+PY
+echo "=== NM partial"; curl -sSL -A "$UA" --max-time 45 https://login.cfis.sos.state.nm.us/modules/partials/public/dataDownload.html | sed 's/<[^>]*>/ /g' | tr -s ' \n' | head -c 2500; echo
+echo "=== NM js"; timeout 300 python3 /tmp/ctx.py https://login.cfis.sos.state.nm.us GetCSVDownloadReport
+echo "=== VT js"; timeout 300 python3 /tmp/ctx.py https://campaignfinance.vermont.gov GetExportPublicDownloadData PublicDownLoadDataSearch
 true
