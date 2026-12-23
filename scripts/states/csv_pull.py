@@ -22,7 +22,8 @@ d = f"states/{st}"; os.makedirs(d, exist_ok=True)
 con = duckdb.connect()
 
 def to_parquet(src, name):
-    subprocess.run(f"iconv -f utf-8 -t utf-8 -c '{src}' > '{src}.u' && mv '{src}.u' '{src}'", shell=True, check=True)
+    # Drop bytes that aren't valid UTF-8 (iconv exits non-zero when it drops any, which is fine here).
+    subprocess.run(f"iconv -f utf-8 -t utf-8 -c '{src}' > '{src}.u'; mv '{src}.u' '{src}'", shell=True)
     con.execute(f"""copy (select * from read_csv('{src}', header=true, all_varchar=true, strict_mode=false, null_padding=true,
         ignore_errors=true, parallel=false, sample_size=-1)) to '{d}/{name}.parquet' (format parquet, compression zstd)""")
     n = con.execute(f"select count(*) from '{d}/{name}.parquet'").fetchone()[0]
