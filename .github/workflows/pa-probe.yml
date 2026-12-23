@@ -1,0 +1,14 @@
+name: PA probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for y in 2012 2022; do
+          curl -sSL -A "va-follow-the-money/1.0" -o p.zip https://www.pa.gov/content/dam/copapwp-pagov/en/dos/resources/voting-and-elections/campaign-finance/campaign-finance-data/$y.zip
+          rm -rf x; mkdir x; unzip -o -q p.zip -d x; f=$(find x -name "contrib_*.txt")
+          echo "== $y $f"; head -1 "$f" | cut -c1-300
+          grep -n -m2 "1719 Spring Garden" "$f" | cat -A | cut -c1-500
+          grep -n -m2 "PO Box 4381" "$f" | cat -A | cut -c1-500
+          done
