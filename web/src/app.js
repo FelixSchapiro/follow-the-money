@@ -142,7 +142,7 @@ function stackChart(rows, { x, key, val, h = 240 }) {
   const every = Math.ceil(grid.length / 14);
   grid.forEach((g, i) => {
     let base = h - P.b;
-    all.forEach((k, j) => { const hh = sy(g[k] || 0); base -= hh; s += `<rect x="${P.l + i * bw + bw * .12}" y="${base}" width="${bw * .76}" height="${hh}" fill="${COLORS[j % COLORS.length]}"><title>${esc(g[x])} · ${esc(k)}: ${esc(money(g[k]))}</title></rect>`; });
+    all.forEach((k, j) => { const hh = Math.max(0, sy(Math.max(0, g[k] || 0))); base -= hh; s += `<rect x="${P.l + i * bw + bw * .12}" y="${base}" width="${bw * .76}" height="${hh}" fill="${COLORS[j % COLORS.length]}"><title>${esc(g[x])} · ${esc(k)}: ${esc(money(g[k]))}</title></rect>`; });
     if (i % every === 0) s += `<text x="${P.l + i * bw + bw / 2}" y="${h - 8}" text-anchor="middle">${esc(g[x])}</text>`;
   });
   s += `</svg>`;
