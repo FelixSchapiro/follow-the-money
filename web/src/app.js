@@ -338,7 +338,7 @@ async function committeePage(code, params) {
           { h: "Payee", f: (r) => `<a href="#/payee/${encodeURIComponent(r.k)}">${esc(r.name)}</a><div class="small muted">${esc(r.p || "")}</div>` },
           { h: "Payments", n: 1, f: (r) => num(plain(r.n)) }, { h: "Total", n: 1, f: (r) => money(r.a) }], topP)}</div></div>`;
     } else if (tab === "reports") {
-      const rp = await files([meta.files.reports]);
+      const rp = await files([].concat(meta.files.reports));
       const rows = await query(`select * from read_parquet(${rp}) where ${where} order by end_date desc nulls last, submitted desc nulls last`);
       body.innerHTML = `<div class="card">${table([
         { h: "Period", f: (r) => `${date(r.start_date)} – ${date(r.end_date)}` },

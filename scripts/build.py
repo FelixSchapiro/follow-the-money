@@ -236,9 +236,28 @@ con.execute("""create or replace table tx_out as
 tx_files = write_split("tx_out", "tx", "committee_code, date, record_id")
 log("tx files", len(tx_files), sum(f["bytes"] for f in tx_files) // 1e6, "MB")
 
-con.execute(f"""copy (select r.*, g.* exclude (report_id), h.* exclude (report_id)
-  from reports r left join g using (report_id) left join h using (report_id) order by committee_code, end_date)
-  to '{PQ}/reports.parquet' (format parquet, compression zstd)""")
+con.execute("""create or replace table reports_out as select r.*, g.* exclude (report_id), h.* exclude (report_id)
+  from reports r left join g using (report_id) left join h using (report_id)""")
+con.execute(f"copy (select * from reports_out order by committee_code, end_date) to '{PQ}/reports.parquet' (format parquet, compression zstd)")
+report_files = "reports.parquet"
+if os.path.getsize(os.path.join(PQ, "reports.parquet")) > MAX_FILE_BYTES:
+    # Too big for one file on the host: split it in committee order so each part stays under the limit.
+    os.remove(os.path.join(PQ, "reports.parquet"))
+    parts = 2
+    while True:
+        made = []
+        for k in range(parts):
+            fn = f"reports_{k+1}.parquet"
+            con.execute(f"""copy (select * exclude (grp) from (select *, ntile({parts}) over (order by committee_code, end_date) grp from reports_out)
+              where grp = {k+1} order by committee_code, end_date) to '{os.path.join(PQ, fn)}' (format parquet, compression zstd)""")
+            made.append(fn)
+        if all(os.path.getsize(os.path.join(PQ, f)) <= MAX_FILE_BYTES for f in made):
+            break
+        for f in made:
+            os.remove(os.path.join(PQ, f))
+        parts += 1
+    report_files = made
+    log("reports split into", len(made), "files")
 
 # Donors: one row per contributor (name + ZIP), sorted by name for fast prefix search.
 con.execute(r"""
@@ -381,7 +400,7 @@ meta = {
   "latest_submitted": q("select max(submitted) from reports")[0][0],
   "unreadable_rows": sum(r[1] for r in rejects),
   "years": years,
-  "files": {"tx": tx_files, "reports": "reports.parquet", "donors": ranges(donor_files), "payees": ranges(payee_files), "links": link_files, "registry": registry_file, **extra_files},
+  "files": {"tx": tx_files, "reports": report_files, "donors": ranges(donor_files), "payees": ranges(payee_files), "links": link_files, "registry": registry_file, **extra_files},
 }
 dump("meta.json", meta)
 total = sum(os.path.getsize(p) for p in glob.glob(f"{OUT}/**/*", recursive=True) if os.path.isfile(p))
