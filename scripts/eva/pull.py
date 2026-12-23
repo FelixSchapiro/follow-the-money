@@ -49,10 +49,13 @@ for fy in sorted(years):
         round(sum(coalesce({num(change)}, 0)), 2) amount,
         count(distinct regexp_replace({order}, '-V[0-9]+$', '')) orders, count(*) lines
       from raw where nullif(trim({vendor}), '') is not null
-        and regexp_matches({order}, '^[A-Za-z0-9]+_[A-Za-z0-9-]+$')     -- rows whose columns shifted (bad quoting) fail this
+        and regexp_matches({order}, '^[A-Za-z0-9][A-Za-z0-9_./-]{3,40}$') and not regexp_matches({order}, '\s')     -- rows whose columns shifted (bad quoting) fail these
+        and regexp_matches(coalesce({ent_code}, ''), '^[A-Z][0-9A-Z]{2,4}$')
         and {num(change)} is not null
       group by all) to 'eva/{out}' (format parquet, compression zstd)""")
     n = con.execute(f"select count(*), round(sum(amount)), count(*) filter (where month is null) from 'eva/{out}'").fetchone()
+    bad = con.execute(f"select count(*) from raw where not regexp_matches(coalesce({ent_code}, ''), '^[A-Z][0-9A-Z]{{2,4}}$')").fetchone()[0]
+    print(fy, "skipped shifted rows", bad, flush=True)
     print(fy, "rows", con.execute("select count(*) from raw").fetchone()[0], "-> summary rows", n[0], "total", n[1], "no date", n[2],
           "| vendor col", cols[37] if len(cols) > 37 else None, flush=True)
     con.execute("drop table raw"); os.remove("eva/raw.csv")
