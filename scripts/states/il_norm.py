@@ -62,7 +62,8 @@ con.execute(rf"""
 create or replace table tx_modern as
 select case left(trim(D2Part), 1) when '1' then 'A' when '2' then 'A' when '5' then 'B' when '3' then 'E' else 'C' end sched,
   t(FirstName) first_name, null::varchar middle_name, t(LastOnlyName) last_name, null::varchar prefix, null::varchar suffix,
-  t(FirstName) is not null is_individual, t(Address1) address1, t({addr2}) address2, t(City) city, t(State) state, t(Zip) zip,
+  t(FirstName) is not null is_individual,
+  case when not coalesce(b(RedactionRequested), false) then t(Address1) end address1, case when not coalesce(b(RedactionRequested), false) then t({addr2}) end address2, t(City) city, t(State) state, t(Zip) zip,
   t(Employer) employer, t(Occupation) occupation, null::varchar employment_place,
   sane(d(RcvDate)) date, n(Amount) amount, n(AggregateAmount) total_to_date,
   t(concat_ws(' ', case left(trim(D2Part), 1) when '2' then 'Transfer in.' when '4' then 'Other receipt.' end, Description,
@@ -71,9 +72,12 @@ select case left(trim(D2Part), 1) when '1' then 'A' when '2' then 'A' when '5' t
   t(ID) record_id, t(RcvDate) date_raw, t(Amount) amount_raw,
   try_cast(FiledDocID as bigint) report_id, null::varchar folder, t(CommitteeID) committee_code
 from {ilp('Receipts')}
+-- Illinois lets some filers' contributors (for example judges and police officers) ask that their street address be withheld;
+-- RedactionRequested marks them, and their street lines are left out here.
 union all by name
 select 'D' sched, t(FirstName) first_name, null middle_name, t(LastOnlyName) last_name, null prefix, null suffix,
-  t(FirstName) is not null is_individual, t(Address1) address1, t(Address2) address2, t(City) city, t(State) state, t(Zip) zip,
+  t(FirstName) is not null is_individual,
+  case when not coalesce(b(RedactionRequested), false) then t(Address1) end address1, case when not coalesce(b(RedactionRequested), false) then t(Address2) end address2, t(City) city, t(State) state, t(Zip) zip,
   null employer, null occupation, null employment_place, sane(d(ExpendedDate)) date, n(Amount) amount, n(AggregateAmount) total_to_date,
   t(concat_ws(' ', case left(trim(D2Part), 1) when '6' then 'Transfer out.' when '7' then 'Loan made.' when '9' then 'Independent expenditure.' end, Purpose,
      case when t(CandidateName) is not null then concat('Candidate: ', t(CandidateName), coalesce(' (' || t(Office) || ')', ''),
