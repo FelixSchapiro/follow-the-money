@@ -46,7 +46,7 @@ con.execute(rf"""
 create or replace table tx_modern as
 with c as (
   select *, unnest([{{'d': CONTDATE1, 'a': CONTAMT1, 'i': 1}}, {{'d': CONTDATE2, 'a': CONTAMT2, 'i': 2}}, {{'d': CONTDATE3, 'a': CONTAMT3, 'i': 3}}]) x
-  from {pap('contrib')})
+  from {pap('contrib')} where regexp_matches(coalesce(Section, ''), '^I{{1,2}}[A-Z]?$') or Section is null)
 select case when Section like 'II%' then 'B' else 'A' end sched, {PERSON.format(n='CONTRIBUTOR')},
   case when Section = 'IA' then false end is_individual,
   t(ADDRESS1) address1, t(ADDRESS2) address2, t(CITY) city, t(STATE) state, t(ZIPCODE) zip,
@@ -78,7 +78,7 @@ log("Pennsylvania transactions", q("select sched, count(*), round(sum(amount)) f
 con.execute("""create or replace table g as
 select r.report_id, null::double a_count, s.a_total, null::double b_count, s.b_total,
   null::double unitemized_count, null::double unitemized_total, null::double unitemized_inkind_total, null::double contributions_count,
-  coalesce(r.monetary, 0) + coalesce(r.inkind, 0) contributions_total, s.c_total other_receipts, s.d_total expenditures,
+  coalesce(s.a_total, 0) + coalesce(s.b_total, 0) contributions_total, s.c_total other_receipts, s.d_total expenditures,
   null::double inkind_and_expenditures, null::double loans_received, null::double loans_paid, s.f_total loan_balance
 from reports r left join (select report_id, sum(amount) filter (where sched='A') a_total, sum(amount) filter (where sched='B') b_total,
     sum(amount) filter (where sched='C') c_total, sum(amount) filter (where sched='D') d_total, sum(amount) filter (where sched='F') f_total
@@ -87,5 +87,7 @@ con.execute("""create or replace table h as
 select report_id, balance_last_period beginning_balance, null::double h_contributions, null::double expendable_funds,
   null::double payments_made, null::double ending_balance_h, null::double unpaid_debts, null::double cycle_receipts,
   null::double cycle_disbursements, null::double ending_balance from reports""")
+show("contribution sections", f"select Section, count(*) from {pap('contrib')} where regexp_matches(coalesce(Section, ''), '^I{{1,2}}[A-Z]?$') or Section is null group by 1 order by 2 desc")
+show("contribution rows skipped (columns shifted)", f"select count(*) from {pap('contrib')} where not (regexp_matches(coalesce(Section, ''), '^I{{1,2}}[A-Z]?$') or Section is null)")
+show("filer totals vs itemized", "select year(end_date) y, round(sum(monetary)/1e6,1) filer_monetary_m from reports group by 1 order by 1")
 con.execute("alter table reports drop column monetary"); con.execute("alter table reports drop column inkind")
-show("contribution sections", f"select Section, count(*) from {pap('contrib')} group by 1 order by 2 desc")
