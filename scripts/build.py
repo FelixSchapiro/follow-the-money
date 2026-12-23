@@ -13,7 +13,7 @@ import duckdb, glob, json, os, re, sys, datetime, shutil
 RAW = "norm"
 OUT = os.environ.get("FTM_OUT", "site/data")
 PQ = os.path.join(OUT, "pq")
-MAX_FILE_BYTES = 40 * 1024 * 1024
+MAX_FILE_BYTES = int(os.environ.get("FTM_MAX_MB", "40")) * 1024 * 1024   # Cloudflare Pages takes files up to 25 MiB
 
 os.makedirs(PQ, exist_ok=True)
 con = duckdb.connect("build.duckdb")
