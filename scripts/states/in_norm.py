@@ -22,7 +22,7 @@ select 'D' sched, t(FileNumber) code, t(Committee) cname, t(CommitteeType) ctype
   t(concat_ws(' — ', t(ExpenditureType), t(ExpenditureCode), t(Purpose), t(Description), case when t(OfficeSought) is not null then 'Office: ' || t(OfficeSought) end)) detail, Amended
 from {inp('expenditure')}
 """)
-con.execute("""create or replace table in_tx as select *, row_number() over () rid, coalesce(Amended, '') ilike 'y%' superseded, year(idate(dt)) y
+con.execute("""create or replace table in_tx as select *, row_number() over () rid, (coalesce(Amended, '') ilike 'y%' or trim(coalesce(Amended, '')) = '1') superseded, year(idate(dt)) y
   from in_tx where code is not null""")
 con.execute(r"""
 create or replace table reports as
