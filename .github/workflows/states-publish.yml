@@ -18,7 +18,7 @@ jobs:
     if: needs.check.outputs.ready == 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    strategy: { matrix: { state: [il, pa, tx, wa, co, ca, mn, in] }, max-parallel: 3 }
+    strategy: { matrix: { state: [il, pa, tx, wa, co, ca, mn, in, ok, ne, hi] }, max-parallel: 3 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
