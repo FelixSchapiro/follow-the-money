@@ -2,6 +2,7 @@
 // Summary pages read small JSON files; record-level pages query Parquet files in the browser with DuckDB-WASM.
 import * as duckdb from "@duckdb/duckdb-wasm";
 import { connectionsModule } from "./connections.js";
+import { registryModule } from "./registry.js";
 
 const DATA = "data/";
 const SBE = "https://cfreports.elections.virginia.gov/Report/";
@@ -271,7 +272,7 @@ async function committeePage(code, params) {
   const c = committeeMap.get(code);
   if (!c) return set(`<h1>Committee not found</h1><p class="muted">No committee with code ${esc(code)}.</p>`);
   const tab = params.get("tab") || "summary";
-  const tabs = [["summary", "Summary"], ["contributions", "Contributions"], ["spending", "Spending"], ["other", "Loans, debts and other"], ["reports", "Reports"], ["connections", "Connections"]];
+  const tabs = [["summary", "Summary"], ["contributions", "Contributions"], ["spending", "Spending"], ["other", "Loans, debts and other"], ["reports", "Reports"], ["connections", "Connections"], ["registration", "Registration"]];
   set(`<p class="small"><a href="#/committees">Committees</a></p>
     <h1>${esc(c.name)}</h1>
     <p class="sub">${esc(c.type || "")}${c.candidate ? ` · <span class="${partyClass(c.party)}">${esc(c.candidate)}</span>` : ""}${c.party ? ` · ${esc(c.party)}` : ""}${c.office ? ` · ${esc([c.office, c.district].filter(Boolean).join(", "))}` : ""} · Code ${esc(c.code)}${c.terminated ? ' · <span class="tag gray">final report filed</span>' : ""}</p>
@@ -281,7 +282,7 @@ async function committeePage(code, params) {
       <div class="stat"><div class="v">${short$(c.cash)}</div><div class="l">cash on hand${c.cash_date ? " as of " + date(c.cash_date) : ""}</div></div>
       <div class="stat"><div class="v">${num(c.reports)}</div><div class="l">reports filed, ${esc([c.first_year, c.last_year].filter(Boolean).join("–"))}</div></div>
     </div>
-    <div class="tabs">${tabs.map(([k, l]) => `<a class="${k === tab ? "on" : ""}" href="${k === "connections" ? "#/connections/" + encodeURIComponent(code) : "#/committee/" + encodeURIComponent(code) + "?tab=" + k}">${l}</a>`).join("")}</div>
+    <div class="tabs">${tabs.map(([k, l]) => `<a class="${k === tab ? "on" : ""}" href="${k === "connections" || k === "registration" ? "#/" + k + "/" + encodeURIComponent(code) : "#/committee/" + encodeURIComponent(code) + "?tab=" + k}">${l}</a>`).join("")}</div>
     <div id="body">${loading("Loading this committee's records…")}</div>`);
   const body = document.getElementById("body");
   try {
@@ -533,7 +534,8 @@ async function about() {
       </ul></div>`);
 }
 
-let connMod = null;
+let connMod = null, regMod = null;
+const reg = () => regMod ??= registryModule({ esc, num, set, loading, json, committees, cmap: () => committeeMap, files, query, sqlStr, table, normKey });
 const conn = () => connMod ??= connectionsModule({ esc, money, short$, num, set, loading, json, committees, cmap: () => committeeMap, cname, files, query, sqlStr, plain, partyClass, table });
 
 // ---------- router ----------
@@ -556,6 +558,8 @@ async function route() {
       case "spending": return await peoplePage("payees", params);
       case "payee": return await personPage("payees", seg.slice(1).join("/"));
       case "connections": return await conn().page(seg[1], params);
+      case "registry": return await reg().search(params);
+      case "registration": return await reg().detail(seg.slice(1).join("/"));
       case "search": return await searchPage(params);
       case "trends": return await trendsPage();
       case "about": return await about();

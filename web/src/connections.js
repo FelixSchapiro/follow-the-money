@@ -3,6 +3,7 @@ import { forceSimulation, forceLink, forceManyBody, forceCenter, forceCollide } 
 
 export const KINDS = {
   money: { label: "Money between committees", kinds: ["gave", "got"], color: "#0f766e" },
+  officer: { label: "Same treasurer or officer", kinds: ["officer"], color: "#be123c" },
   staff: { label: "Same people paid", kinds: ["staff"], color: "#7c3aed" },
   vendor: { label: "Same vendors paid", kinds: ["vendor"], color: "#2563eb" },
   contact: { label: "Same filing email, phone or address", kinds: ["email", "phone", "address"], color: "#d97706" },
@@ -30,6 +31,7 @@ export function connectionsModule(h) {
         case "email": out.push(`Same filing email: ${vals()}`); break;
         case "phone": out.push(`Same filing phone: ${vals()}`); break;
         case "address": out.push(`Same committee address: ${vals()}`); break;
+        case "officer": out.push(`Same treasurer or officer: ${vals()}`); break;
         case "authorizer": out.push(`Same name authorized spending: ${vals()} <span class="tag gray">name match only</span>`); break;
       }
     }
@@ -87,7 +89,7 @@ export function connectionsModule(h) {
     return `<div class="chart">${s}${legend}</div>`;
   }
 
-  const CAVEAT = `<p class="small muted">A connection means two committees' reports share a record: money sent between them, the same payee (same name and ZIP code), or the same filing contact. It does not show wrongdoing. Matching is by name, so different people or businesses with the same name can be joined by mistake, and payees or contacts shared by very many committees (like ad platforms or the post office) are left out of the map and listed on the <a href="#/connections">Connections</a> page instead.</p>`;
+  const CAVEAT = `<p class="small muted">A connection means two committees' reports share a record: money sent between them, the same payee (same name and ZIP code), the same filing contact, or the same treasurer or officer on their Statements of Organization. It does not show wrongdoing. Matching is by name, so different people or businesses with the same name can be joined by mistake, and payees or contacts shared by very many committees (like ad platforms or the post office) are left out of the map and listed on the <a href="#/connections">Connections</a> page instead.</p>`;
 
   async function landing(params) {
     set(loading());
@@ -104,7 +106,7 @@ export function connectionsModule(h) {
           ${table([{ h: "Payee", f: (r) => `<a href="#/payee/${encodeURIComponent(r.k)}">${esc(r.name)}</a>${r.person ? ' <span class="tag gray">person</span>' : ""}` },
                    { h: "Committees", n: 1, f: (r) => num(r.committees) }, { h: "Paid", n: 1, f: (r) => short$(r.amount) }], (hubs.payees || []).slice(0, 60))}</div>
         <div class="card"><h2>Shared filing contacts</h2>
-          <p class="small muted">The same email, phone, mailing address or authorizing name on many committees' reports, often a treasurer or compliance firm.</p>
+          <p class="small muted">The same email, phone, mailing address, authorizing name, or treasurer or officer on many committees' records, often a compliance firm.</p>
           ${table([{ h: "Contact", f: (r) => `<details><summary>${esc(r.label)} <span class="tag gray">${esc(r.kind)}</span></summary><div class="small">${r.codes.map((c) => `<a href="#/connections/${encodeURIComponent(c)}">${esc(cname(c))}</a>`).join(", ")}${r.committees > r.codes.length ? ` and ${num(r.committees - r.codes.length)} more` : ""}</div></details>` },
                    { h: "Committees", n: 1, f: (r) => num(r.committees) }], (hubs.contacts || []).slice(0, 60))}</div>
       </div>

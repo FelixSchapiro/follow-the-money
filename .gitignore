@@ -4,3 +4,4 @@ raw/
 build.duckdb*
 norm/
 normalize-stats.json
+__pycache__/

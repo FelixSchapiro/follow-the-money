@@ -8,6 +8,8 @@ Kinds of link (each stored in both directions, a -> b):
   email, phone, address
                same filing email, phone, or mailing address on their SBE reports
   authorizer   the same name signed off on spending (name match only)
+  officer      the same treasurer, custodian of the books or officer (name and ZIP) on their
+               Statements of Organization
 
 Very common payees and contacts (paid by or shared with dozens of committees, like ad
 platforms, banks, or the post office) would link almost everything, so pairs are only
@@ -88,12 +90,15 @@ def build_links(con, q, log, PQ, OUT, max_bytes):
     union all
     select committee_code, 'authorizer', key(authorizing_name), any_value(authorizing_name)
       from tx where sched = 'D' and authorizing_name like '% %' group by all
+    union all
+    select code, 'officer', key(k) || '|' || coalesce(zip5, ''), any_value(name || ' (' || case role when 'officers' then 'officer' when 'custodian' then 'custodian of the books' else role end || ')')
+      from reg_people where role in ('treasurer', 'custodian', 'officers') and k like '% %' group by all
     """)
     con.execute("create or replace table contact_stats as select t, v, count(distinct c) cs from contact group by 1, 2")
     con.execute(f"""
     create or replace table share_contact as
     select a.c a, b.c b, a.t kind, count(*) shared,
-      sum(case when a.t = 'authorizer' then 1 else 3 end / ln(1 + s.cs)) score,
+      sum(case when a.t = 'authorizer' then 1 when a.t = 'officer' then 4 else 3 end / ln(1 + s.cs)) score,
       list({{'k': a.v, 'label': a.label, 'aa': null::double, 'ab': null::double, 'x': s.cs}} order by s.cs)[1:4] items
     from contact a join contact b on a.t = b.t and a.v = b.v and a.c <> b.c
       join contact_stats s on s.t = a.t and s.v = a.v
