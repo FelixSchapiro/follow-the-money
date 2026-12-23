@@ -1,0 +1,21 @@
+name: New Mexico data
+on:
+  schedule: [{ cron: "23 9 * * 0" }]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install duckdb
+      - run: df -h . && python scripts/states/nm_pull.py
+      - name: Save
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view nm-data >/dev/null 2>&1 || gh release create nm-data --title "New Mexico data" --notes "New Mexico campaign finance downloads, saved as Parquet."
+          ls states/nm/*.parquet >/dev/null 2>&1 && gh release upload nm-data states/nm/*.parquet --clobber
