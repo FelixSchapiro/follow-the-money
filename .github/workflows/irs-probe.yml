@@ -7,20 +7,13 @@ jobs:
       - name: Political organizations full data file
         run: |
           UA="va-follow-the-money/1.0 (personal open-data project)"
-          curl -sSL -A "$UA" -o pod.zip -w "%{http_code} %{size_download}\n" https://forms.irs.gov/app/pod/dataDownload/fullData || true
-          file pod.zip; unzip -l pod.zip | head
-          unzip -p pod.zip | head -c 1500; echo
-          unzip -p pod.zip | cut -d'|' -f1 | sort | uniq -c | sort -rn | head -20
-          echo "--- one line of each type (field counts)"
-          unzip -p pod.zip | awk -F'|' '!seen[$1]++ {print $1, NF}' | head -20
-          echo "--- VA-addressed 8871 orgs"; unzip -p pod.zip | awk -F'|' '$1=="1"' | grep -c '|VA|' || true
-      - name: Exempt organizations (Virginia)
+          curl -sSL -A "$UA" -o pod.zip -w "%{http_code} %{size_download}\n" https://forms.irs.gov/app/pod/dataDownload/fullData
+          unzip -l pod.zip
+          for t in 2 A B R E; do echo "--- type $t"; unzip -p pod.zip | awk -F'|' -v t=$t '$1==t {for(i=1;i<=NF;i++) printf "%d=%s | ", i, $i; print ""; n++; if(n==2) exit}'; done
+          echo "--- A rows by contributor state field guess"; unzip -p pod.zip | awk -F'|' '$1=="A" {print $10}' | sort | uniq -c | sort -rn | head -5
+          echo "--- B rows by recipient state field guess"; unzip -p pod.zip | awk -F'|' '$1=="B" {print $10}' | sort | uniq -c | sort -rn | head -5
+      - name: Election results
         run: |
-          curl -sSL -o eo_va.csv -w "%{http_code} %{size_download}\n" https://www.irs.gov/pub/irs-soi/eo_va.csv
-          head -3 eo_va.csv; wc -l eo_va.csv
-          python3 -c "import csv,collections;r=csv.DictReader(open('eo_va.csv'));c=collections.Counter(x['SUBSECTION'] for x in r);print(c.most_common(12))"
-      - name: 990 e-file index
-        run: |
-          curl -sSL -o idx.csv -w "%{http_code} %{size_download}\n" https://apps.irs.gov/pub/epostcard/990/xml/2025/index_2025.csv || true
-          head -3 idx.csv; wc -l idx.csv
-          curl -sSL https://www.irs.gov/charities-non-profits/form-990-series-downloads | grep -o 'https://apps.irs.gov/pub/epostcard/990/xml/2025/[^"]*' | head -20
+          UA="va-follow-the-money/1.0 (personal open-data project)"
+          for u in https://historical.elections.virginia.gov/ https://historical.elections.virginia.gov/elections/search/year_from:2023/year_to:2025 https://results.elections.virginia.gov/vaelections/ https://www.elections.virginia.gov/resultsreports/election-results/; do
+            echo "=== $u"; curl -sSL -A "$UA" -o p.html -w "%{http_code} %{size_download}\n" "$u"; grep -o 'href="[^"]*\(csv\|download\|export\|json\)[^"]*"' p.html | sort -u | head -15; done
