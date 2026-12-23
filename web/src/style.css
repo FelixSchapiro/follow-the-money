@@ -93,3 +93,22 @@ tr:hover td { background: var(--accent-soft); }
 .toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
 .rank td:first-child { color: var(--muted); width: 28px; }
 .bar-inline { height: 6px; background: var(--accent-2); border-radius: 3px; opacity: .7; margin-top: 4px; }
+
+/* connections map */
+svg.net { width: 100%; height: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+svg.net .node circle { fill: #94a3b8; stroke: var(--card); stroke-width: 1.5; }
+svg.net .node.n-cand circle { fill: var(--ind); }
+svg.net .node.n-cand.party-D circle { fill: var(--dem); }
+svg.net .node.n-cand.party-R circle { fill: var(--rep); }
+svg.net .node.n-pac circle { fill: #db2777; }
+svg.net .node.n-party circle { fill: #d97706; }
+svg.net .node.n-ref circle { fill: #0891b2; }
+svg.net .node.center circle { stroke: var(--ink); stroke-width: 3; }
+svg.net .node text { font-size: 11px; fill: var(--ink); paint-order: stroke; stroke: var(--card); stroke-width: 3px; pointer-events: none; }
+svg.net a:hover circle { stroke: var(--accent); stroke-width: 3; }
+.legend i.dot { border-radius: 50%; background: #94a3b8; }
+.legend i.dot.n-cand { background: var(--ind); } .legend i.dot.n-cand.party-D { background: var(--dem); } .legend i.dot.n-cand.party-R { background: var(--rep); }
+.legend i.dot.n-pac { background: #db2777; } .legend i.dot.n-party { background: #d97706; }
+.filters label.chk { flex-direction: row; align-items: center; gap: 6px; font-weight: 500; color: var(--ink); font-size: 13px; }
+.filters label.chk i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+ul.plain { list-style: none; padding: 0; margin: 0; } ul.plain li { margin: 2px 0; }

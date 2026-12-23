@@ -507,6 +507,9 @@ def ranges(files):
         res.append({"file": fn, "min": lo, "max": hi, "bytes": os.path.getsize(f"{PQ}/{fn}")})
     return res
 
+from links import build_links
+link_files = build_links(con, q, log, PQ, OUT, MAX_FILE_BYTES)
+
 # ---------- JSON summaries ----------
 def dump(name, obj):
     with open(os.path.join(OUT, name), "w") as fh:
@@ -574,7 +577,7 @@ meta = {
   "latest_submitted": q("select max(submitted) from reports")[0][0],
   "unreadable_rows": sum(r[1] for r in rejects),
   "years": years,
-  "files": {"tx": tx_files, "reports": "reports.parquet", "donors": ranges(donor_files), "payees": ranges(payee_files)},
+  "files": {"tx": tx_files, "reports": "reports.parquet", "donors": ranges(donor_files), "payees": ranges(payee_files), "links": link_files},
 }
 dump("meta.json", meta)
 total = sum(os.path.getsize(p) for p in glob.glob(f"{OUT}/**/*", recursive=True) if os.path.isfile(p))
