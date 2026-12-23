@@ -49,8 +49,8 @@ for fy in sorted(years):
         round(sum(coalesce({num(change)}, 0)), 2) amount,
         count(distinct regexp_replace({order}, '-V[0-9]+$', '')) orders, count(*) lines
       from raw where nullif(trim({vendor}), '') is not null
-        and regexp_matches({order}, '^[A-Za-z0-9][A-Za-z0-9_./-]{3,40}$') and not regexp_matches({order}, '\s')     -- rows whose columns shifted (bad quoting) fail these
-        and regexp_matches(coalesce({ent_code}, ''), '^[A-Z][0-9A-Z]{2,4}$')
+        and regexp_matches({order}, '^[A-Za-z0-9][A-Za-z0-9_./-]{{3,40}}$') and not regexp_matches({order}, '\s')     -- rows whose columns shifted (bad quoting) fail these
+        and regexp_matches(coalesce({ent_code}, ''), '^[A-Z][0-9A-Z]{{2,4}}$')
         and {num(change)} is not null
       group by all) to 'eva/{out}' (format parquet, compression zstd)""")
     n = con.execute(f"select count(*), round(sum(amount)), count(*) filter (where month is null) from 'eva/{out}'").fetchone()
