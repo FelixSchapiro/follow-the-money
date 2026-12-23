@@ -300,8 +300,12 @@ registry_file, link_files, extra_files = None, [], {}
 if STATE == "va":
   import registry
   registry_file = registry.build(con, log, PQ, OUT)
-  from links import build_links
-  link_files = build_links(con, q, log, PQ, OUT, MAX_FILE_BYTES)
+elif not q("select count(*) from information_schema.tables where table_name = 'reg_people'")[0][0]:
+  # States whose files list treasurers or officers fill reg_people in their *_norm.py; the rest link by money and payees only.
+  con.execute("create or replace table reg_people (code varchar, role varchar, name varchar, k varchar, zip5 varchar, email varchar)")
+from links import build_links
+link_files = build_links(con, q, log, PQ, OUT, MAX_FILE_BYTES)
+if STATE == "va":
   import extra
   try:
       extra_files = extra.build(con, log, PQ, OUT)

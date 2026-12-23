@@ -92,3 +92,24 @@ con.execute("""create or replace table h as select report_id, null::double begin
 for c in ["unitem", "contrib", "expend", "cash", "loanbal", "unitem_exp"]:
     con.execute(f"alter table reports drop column {c}")
 show("info-only rows", f"select infoOnlyFlag, count(*) from {txp('contribs')} group by 1")
+
+# Treasurers, assistant treasurers and chairs from the filer list, for the Connections map.
+try:
+    con.execute(rf"""
+    create or replace table reg_people as
+    select * from (
+      select t(filerIdent) code, 'treasurer' role, t(concat_ws(' ', t(treasNameFirst), t(treasNameLast))) || ', treasurer' name,
+        t(concat_ws(' ', t(treasNameFirst), t(treasNameLast))) k, left(regexp_replace(coalesce(treasStreetPostalCode, ''), '[^0-9]', '', 'g'), 5) zip5, null::varchar email
+      from {txp('filers')}
+      union all
+      select t(filerIdent), 'treasurer', t(concat_ws(' ', t(assttreasNameFirst), t(assttreasNameLast))) || ', assistant treasurer',
+        t(concat_ws(' ', t(assttreasNameFirst), t(assttreasNameLast))), left(regexp_replace(coalesce(assttreasStreetPostalCode, ''), '[^0-9]', '', 'g'), 5), null
+      from {txp('filers')}
+      union all
+      select t(filerIdent), 'officers', t(concat_ws(' ', t(chairNameFirst), t(chairNameLast))) || ', chair',
+        t(concat_ws(' ', t(chairNameFirst), t(chairNameLast))), left(regexp_replace(coalesce(chairStreetPostalCode, ''), '[^0-9]', '', 'g'), 5), null
+      from {txp('filers')}) where k is not null
+    """)
+    log("Texas officers", q("select role, count(*) from reg_people group by 1"))
+except Exception as e:
+    print("DIAG Texas officers skipped:", str(e)[:300], flush=True)

@@ -89,7 +89,7 @@ export function connectionsModule(h) {
     return `<div class="chart">${s}${legend}</div>`;
   }
 
-  const CAVEAT = `<p class="small muted">A connection means two committees' reports share a record: money sent between them, the same payee (same name and ZIP code), the same filing contact, or the same treasurer or officer on their Statements of Organization. It does not show wrongdoing. Matching is by name, so different people or businesses with the same name can be joined by mistake, and payees or contacts shared by very many committees (like ad platforms or the post office) are left out of the map and listed on the <a href="#/connections">Connections</a> page instead.</p>`;
+  const CAVEAT = `<p class="small muted">A connection means two committees' reports share a record: money sent between them, the same payee (same name and ZIP code), the same filing contact, or the same treasurer or officer on their registration records (in Virginia, Statements of Organization). It does not show wrongdoing. Matching is by name, so different people or businesses with the same name can be joined by mistake, and payees or contacts shared by very many committees (like ad platforms or the post office) are left out of the map and listed on the <a href="#/connections">Connections</a> page instead.</p>`;
 
   async function landing(params) {
     set(loading());

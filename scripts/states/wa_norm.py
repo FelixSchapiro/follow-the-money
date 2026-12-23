@@ -84,3 +84,12 @@ con.execute("""create or replace table h as select report_id, null::double begin
   null::double expendable_funds, null::double payments_made, null::double ending_balance_h, null::double unpaid_debts,
   null::double cycle_receipts, null::double cycle_disbursements, null::double ending_balance from reports""")
 show("contributor categories", f"select contributor_category, cash_or_in_kind, count(*) from {wap('contributions')} group by all order by 3 desc limit 15")
+
+# Treasurers from the PDC's summary table, for the Connections map.
+con.execute(rf"""
+create or replace table reg_people as
+select distinct t(committee_id) code, 'treasurer' role, t(treasurer_name) || ', treasurer' name, t(treasurer_name) k,
+  left(regexp_replace(coalesce(treasurer_zip, ''), '[^0-9]', '', 'g'), 5) zip5, null::varchar email
+from {wap('summary')} where t(treasurer_name) is not null and t(committee_id) is not null
+""")
+log("Washington treasurers", q("select count(*) from reg_people")[0][0])

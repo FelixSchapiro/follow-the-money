@@ -95,3 +95,18 @@ show("A-1 vs quarterly repeats", """
       where q.committee_code = x.committee_code and q.sched = x.sched and q.amount = x.amount and q.date = x.date
         and q.last_name is not distinct from x.last_name and rq.filing_type not like 'A-1%' )) repeated
   from tx_modern x join reports r using (report_id) where r.filing_type like 'A-1%' and x.date >= date '2022-01-01'""")
+
+# Officers (treasurer, chair and others) for the Connections map.
+con.execute(rf"""
+create or replace table reg_people as
+select t(l.CommitteeID) code, case when o.Title ilike '%treas%' then 'treasurer' else 'officers' end role,
+  t(concat_ws(' ', t(o.FirstName), t(o.LastName))) || coalesce(', ' || t(o.Title), '') name,
+  t(concat_ws(' ', t(o.FirstName), t(o.LastName))) k, left(regexp_replace(coalesce(o.Zip, ''), '[^0-9]', '', 'g'), 5) zip5, null::varchar email
+from {ilp('CmteOfficerLinks')} l join {ilp('Officers')} o on o.ID = l.OfficerID
+union all
+select t(CommitteeID), case when Title ilike '%treas%' then 'treasurer' else 'officers' end,
+  t(concat_ws(' ', t(FirstName), t(LastName))) || coalesce(', former ' || t(Title), ', former officer'),
+  t(concat_ws(' ', t(FirstName), t(LastName))), left(regexp_replace(coalesce(Zip, ''), '[^0-9]', '', 'g'), 5), null
+from {ilp('PrevOfficers')}
+""")
+log("Illinois officers", q("select role, count(*) from reg_people group by 1"))

@@ -27,7 +27,7 @@ const ST = STATES[(location.pathname.match(/\/(il|pa|tx|wa|co)\//) || [])[1] || 
 if (ST.code !== "va") {
   document.title = `Follow the Money: ${ST.name} campaign finance`;
   document.querySelector(".brand small").textContent = ST.name;
-  for (const h of ["#/connections", "#/registry", "#/groups", "#/elections"]) document.querySelector(`nav a[href="${h}"]`)?.remove();
+  for (const h of ["#/registry", "#/groups", "#/elections"]) document.querySelector(`nav a[href="${h}"]`)?.remove();
   const f = document.querySelector("footer p"); if (f) f.firstChild.textContent = `Personal project, not official. Data from the ${ST.agency}'s campaign finance reports. `;
 }
 const app = document.getElementById("app");
@@ -296,7 +296,7 @@ async function committeePage(code, params) {
   const c = committeeMap.get(code);
   if (!c) return set(`<h1>Committee not found</h1><p class="muted">No committee with code ${esc(code)}.</p>`);
   const tab = params.get("tab") || "summary";
-  const tabs = [["summary", "Summary"], ["contributions", "Contributions"], ["spending", "Spending"], ["other", "Loans, debts and other"], ["reports", "Reports"], ...(ST.code === "va" ? [["connections", "Connections"], ["registration", "Registration"]] : [])];
+  const tabs = [["summary", "Summary"], ["contributions", "Contributions"], ["spending", "Spending"], ["other", "Loans, debts and other"], ["reports", "Reports"], ["connections", "Connections"], ...(ST.code === "va" ? [["registration", "Registration"]] : [])];
   set(`<p class="small"><a href="#/committees">Committees</a></p>
     <h1>${esc(c.name)}</h1>
     <p class="sub">${esc(c.type || "")}${c.candidate ? ` · <span class="${partyClass(c.party)}">${esc(c.candidate)}</span>` : ""}${c.party ? ` · ${esc(c.party)}` : ""}${c.office ? ` · ${esc([c.office, c.district].filter(Boolean).join(", "))}` : ""} · Code ${esc(c.code)}${c.terminated ? ' · <span class="tag gray">final report filed</span>' : ""}</p>
