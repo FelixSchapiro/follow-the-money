@@ -45,7 +45,10 @@ def redact(txt):
                 lines[j] = re.sub(r"(?<![\d-])\d{2}[- ]?\d{7}(?![\d-])", "[tax ID withheld]", lines[j])
     txt = "\n".join(lines)
     txt = re.sub(r"(?<![\d-])\d{2}-\d{7}(?![\d-])", "[tax ID withheld]", txt)              # EIN anywhere
-    return re.sub(r"(?<![\d-])\d{3}-\d{2}-\d{4}(?![\d-])", "[number withheld]", txt)       # SSN-shaped anywhere
+    txt = re.sub(r"(?<![\d-])\d{3}-\d{2}-\d{4}(?![\d-])", "[number withheld]", txt)       # SSN-shaped anywhere
+    # Any other bare 9-digit number: Virginia voter IDs are 9 digits and some forms print them with the label on
+    # another line (next to the email). A ZIP+4 written without its dash is lost too, which is a small price.
+    return re.sub(r"(?<![\d-])\d{9}(?![\d-])", "[number withheld]", txt)
 
 def now():
     return datetime.datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
