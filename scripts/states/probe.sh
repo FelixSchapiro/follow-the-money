@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
-# Second round: find the download files on the pages that answered.
+# Third round: Minnesota link names and sizes; Connecticut datasets on its own portal; Massachusetts download host.
 UA="follow-the-money probe (personal project)"
-page() { echo "=== $1"; curl -sSL -A "$UA" --max-time 60 -o /tmp/p.html -w "status %{http_code} final %{url_effective}\n" "$1"; grep -oiE 'href="[^"]*"' /tmp/p.html | grep -iE "download|data|\.zip|\.csv|\.txt|export|file" | sort -u | head -60; }
-page "https://cfb.mn.gov/reports-and-data/self-help/data-downloads/campaign-finance/"
-page "https://www.ocpf.us/Data"; head -c 700 /tmp/p.html; echo
-page "https://www.ocpf.us/Home/Data"
-page "https://cfrsearch.nictusa.com/"
-page "https://www.michigan.gov/sos/elections/disclosure"
-page "https://mec.mo.gov/MEC/Campaign_Finance/CF_Data.aspx"
-page "https://mec.mo.gov/MEC/Default.aspx"
-page "https://seec.ct.gov/Portal/data/"
-page "https://ethics.iowa.gov/campaign-finance"
-for dom in data.ct.gov data.iowa.gov; do echo "=== catalog $dom"; curl -sS --max-time 60 "https://$dom/api/catalog/v1?q=campaign&limit=15&only=dataset" | jq -r '.results[]? | .resource.id + "  " + .resource.name + "  rows? updated " + (.resource.data_updated_at // "")' ; done
+curl -sSL -A "$UA" --max-time 60 -o /tmp/mn.html "https://cfb.mn.gov/reports-and-data/self-help/data-downloads/campaign-finance/"
+python3 - <<'PY'
+import re, html
+s = open('/tmp/mn.html', encoding='utf-8', errors='replace').read()
+for m in re.finditer(r'<a[^>]+href="([^"]*\?download=[^"]*)"[^>]*>(.*?)</a>', s, re.S):
+    print(m.group(1), '|', re.sub(r'\s+', ' ', html.unescape(re.sub('<[^>]+>', '', m.group(2)))).strip()[:120])
+PY
+for q in $(grep -oE '\?download=-?[0-9]+' /tmp/mn.html | sort -u | head -30); do
+  curl -sSI -A "$UA" --max-time 60 "https://cfb.mn.gov/reports-and-data/self-help/data-downloads/campaign-finance/$q" | grep -iE "content-disposition|content-length" | tr -d '\r' | paste -sd' ' | sed "s|^|$q  |"
+done
+echo "=== CT catalog (own domain)"
+curl -sS --max-time 60 "https://api.us.socrata.com/api/catalog/v1?domains=data.ct.gov&search_context=data.ct.gov&q=campaign&limit=20&only=dataset" | jq -r '.results[]? | .resource.id + "  " + .resource.name + "  updated " + (.resource.data_updated_at // "")' || true
+for id in rjkp-yttg qxzj-vkn2; do echo "=== CT $id count"; curl -sS --max-time 60 "https://data.ct.gov/resource/$id.json?\$select=count(*)" || true; echo; curl -sS --max-time 60 "https://data.ct.gov/resource/$id.json?\$limit=1" | head -c 900; echo; done
+echo "=== MA OCPF bundle"
+curl -sSL -A "$UA" --max-time 60 https://www.ocpf.us/Data -o /tmp/ma.html; for js in $(grep -oE 'src="[^"]+\.js"' /tmp/ma.html | cut -d'"' -f2 | head -5); do curl -sSL -A "$UA" --max-time 60 "https://www.ocpf.us$js" | grep -oiE 'https?://[a-z0-9./_-]*(blob|download|data)[a-z0-9./_-]*' | sort -u | head -20; done
+echo "=== IA iecdb"
+curl -sSL -A "$UA" --max-time 60 -o /tmp/ia.html -w "status %{http_code}\n" "https://webapp.iecdb.iowa.gov/publicReports/searchable-database"; grep -oiE 'href="[^"]*(download|csv|zip|export)[^"]*"' /tmp/ia.html | head
+true
