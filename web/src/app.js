@@ -120,7 +120,7 @@ function barChart(data, { x, y, y2, h = 220, fmt = short$, label2 } = {}) {
   data.forEach((d, i) => {
     const x0 = P.l + i * bw;
     const w = y2 ? bw * 0.4 : bw * 0.72;
-    s += `<rect class="bar" x="${x0 + bw * 0.12}" y="${sy(d[y])}" width="${w}" height="${Math.max(0, h - P.b - sy(d[y]))}"><title>${esc(d[x])}: ${esc(money(d[y]))}</title></rect>`;
+    s += `<rect class="bar1" x="${x0 + bw * 0.12}" y="${sy(d[y])}" width="${w}" height="${Math.max(0, h - P.b - sy(d[y]))}"><title>${esc(d[x])}: ${esc(money(d[y]))}</title></rect>`;
     if (y2) s += `<rect class="bar2" x="${x0 + bw * 0.12 + w}" y="${sy(d[y2])}" width="${w}" height="${Math.max(0, h - P.b - sy(d[y2]))}"><title>${esc(d[x])}: ${esc(money(d[y2]))}</title></rect>`;
     if (i % every === 0) s += `<text x="${x0 + bw / 2}" y="${h - 8}" text-anchor="middle">${esc(d[x])}</text>`;
   });
@@ -558,18 +558,18 @@ async function about() {
   const meta = await json("meta.json");
   set(`<h1>About Follow the Money</h1>
     <div class="card"><h2>Where the data comes from</h2>
-      <p>Every record comes from the campaign finance reports that committees file with the ${esc(ST.agency)}. The site downloads the Department's published files each night and rebuilds from them:</p>
+      <p>Every record comes from the campaign finance reports that committees file with the ${esc(ST.agency)}. The site downloads the agency's published files and rebuilds from them:</p>
       <ul>
         <li><a href="${esc(ST.source)}" target="_blank" rel="noopener">${esc(ST.agency)}, campaign finance data</a>: ${esc(ST.sourceText)}.</li>
       </ul>
-      <p>Last rebuilt ${date(meta.built)} from files through ${esc(meta.sbe_latest_folder || "")}.</p></div>
+      <p>Last rebuilt ${date(meta.built)}${meta.sbe_latest_folder ? ` from files through ${esc(meta.sbe_latest_folder)}` : ""}.</p></div>
     <div class="card"><h2>How it's put together</h2>
       <ul>
-        <li><strong>Nothing is removed.</strong> Every row in the Department's files is kept and searchable, including amended and replaced reports and every field the filings contain.</li>
+        <li><strong>Nothing is removed.</strong> Every row in the agency's files is kept and searchable, including amended and replaced reports and every field the filings contain.</li>
         <li><strong>Totals avoid double counting.</strong> When a committee amends a report, totals use the newest version. 24-hour reports of large gifts and expenses, which repeat items that appear on the next regular report, are left out of totals but still shown.</li>
         <li><strong>Donors and payees</strong> are grouped by the name and ZIP code written in the filings. The same person may appear more than once if their name or ZIP was written differently.</li>
-        <li><strong>Reports from 1999 to 2011</strong> use the state's older file layout, which has no link to an online report.</li>
-        <li>Each record from 2012 on links to the original report on the Department's site.</li>
+        ${ST.code === "va" ? `<li><strong>Reports from 1999 to 2011</strong> use the state's older file layout, which has no link to an online report.</li>
+        <li>Each record from 2012 on links to the original report on the Department's site.</li>` : ""}
       </ul></div>`);
 }
 

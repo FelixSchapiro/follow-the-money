@@ -79,7 +79,7 @@ tr:hover td { background: var(--accent-soft); }
 @keyframes spin { to { transform: rotate(360deg); } }
 .chart svg { width: 100%; height: auto; display: block; }
 .chart text { fill: var(--muted); font-size: 11px; }
-.chart .bar { fill: var(--accent); }
+.chart .bar1 { fill: var(--accent); }
 .chart .bar2 { fill: var(--accent-2); opacity: .55; }
 .chart .grid line { stroke: var(--line); }
 .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); margin-top: 6px; }
