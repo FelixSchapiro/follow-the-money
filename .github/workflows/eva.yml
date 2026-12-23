@@ -1,0 +1,24 @@
+name: State purchasing (eVA)
+on:
+  schedule:
+    - cron: "29 9 * * 2"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: eva, cancel-in-progress: false }
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install duckdb
+      - name: Pull
+        run: |
+          gh release view eva-data >/dev/null 2>&1 || gh release create eva-data --title "Virginia state purchasing (data)" --notes "eVA purchase orders summed by vendor, agency and month, from the Virginia Open Data Portal. Data, not a software release."
+          python3 scripts/eva/pull.py $(gh release view eva-data --json assets --jq '.assets[].name')
+      - name: Save
+        run: ls eva/*.parquet >/dev/null 2>&1 && gh release upload eva-data eva/*.parquet --clobber || echo "nothing new"

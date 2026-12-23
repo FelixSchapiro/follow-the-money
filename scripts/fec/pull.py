@@ -39,6 +39,14 @@ if not state.get("phase2_queued"):
                              "cursor": {}, "done": False, "rows": 0, "pages": 0, "expected": None, "kind": "committee_list"})
     state["phase2_queued"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
+# Queue (Felix, Dec 23): totals (raised, spent, cash) for every Virginia federal candidate,
+# a few hundred calls, alongside the committee list once the Virginia-donor download is done.
+if not state.get("cand_totals_queued"):
+    state["streams"].append({"id": "CAND-VA-totals", "group": "CAND-VA-totals", "endpoint": "candidates/totals",
+                             "params": {"state": "VA", "per_page": 100, "sort": "-receipts"}, "phase": 2,
+                             "cursor": {}, "done": False, "rows": 0, "pages": 0, "expected": None})
+    state["cand_totals_queued"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
 # Queue (Felix, Dec 23): after all of the above, outside spending (independent expenditures,
 # Schedule E) on Virginia races, about 34,000 records. Phase 5, so it waits for phases 1-4.
 if not state.get("phase5_queued"):
