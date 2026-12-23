@@ -1,8 +1,10 @@
 """Write pub/index.html: a list of the published states with their record counts."""
-import json, os, sys, html
+import json, os, re, sys, html
 NAMES = {"ca": "California", "co": "Colorado", "hi": "Hawaii", "il": "Illinois", "in": "Indiana", "mn": "Minnesota",
          "ne": "Nebraska", "nm": "New Mexico", "ok": "Oklahoma", "pa": "Pennsylvania", "tx": "Texas", "wa": "Washington"}
 pub = sys.argv[1]
+# The year each state's records really start, as the site itself says (a few stray older dates are typos in filings).
+SINCE = dict(re.findall(r'^\s+([a-z]{2}): \{[^\n]*?since: "(\d{4})"', open(os.path.join(os.path.dirname(__file__), "..", "web", "src", "app.js")).read(), re.M))
 rows = []
 for st in sorted(d for d in os.listdir(pub) if os.path.isdir(os.path.join(pub, d))):
     try:
@@ -10,8 +12,7 @@ for st in sorted(d for d in os.listdir(pub) if os.path.isdir(os.path.join(pub, d
     except Exception:
         continue
     recs = sum(m.get("counts", {}).values())
-    yrs = [y for y in m.get("years", []) if y]
-    span = f"{min(yrs)} to today" if yrs else ""
+    span = f"{SINCE[st]} to today" if st in SINCE else ""
     rows.append(f'<a class="st" href="{st}/"><b>{html.escape(NAMES.get(st, st.upper()))}</b>'
                 f'<span>{recs:,} records · {m.get("committees", 0):,} committees</span><span>{span}</span></a>')
 page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
