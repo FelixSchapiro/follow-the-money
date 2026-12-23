@@ -1,0 +1,27 @@
+name: Other state build (staging)
+on:
+  workflow_dispatch:
+    inputs:
+      state: { description: "Two-letter state code (il, pa)", required: true, default: "il" }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install duckdb
+      - name: Get the state's files
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download ${{ inputs.state }}-data -D states/${{ inputs.state }} -p "*.parquet"
+      - name: Build data files
+        env: { FTM_STATE: "${{ inputs.state }}", FTM_OUT: "site/${{ inputs.state }}/data" }
+        run: python3 scripts/build.py && rm -f build.duckdb && du -sh site/${{ inputs.state }}/data site/${{ inputs.state }}/data/pq
+      - name: Keep summary files for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.state }}-summaries
+          path: site/${{ inputs.state }}/data/*.json
+          retention-days: 7
