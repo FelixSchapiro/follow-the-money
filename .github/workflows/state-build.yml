@@ -25,3 +25,14 @@ jobs:
           name: ${{ inputs.state }}-summaries
           path: site/${{ inputs.state }}/data/*.json
           retention-days: 7
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Build pages and test them in Chromium
+        continue-on-error: true
+        run: |
+          npm ci && npm run build:web
+          for f in site/*; do [ -f "$f" ] && cp "$f" site/${{ inputs.state }}/; done
+          npx playwright install --with-deps chromium >/dev/null
+          npx http-server site -p 8080 -s &
+          sleep 2
+          node scripts/smoke.mjs http://127.0.0.1:8080/${{ inputs.state }}/ site/${{ inputs.state }}

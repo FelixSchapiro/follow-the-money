@@ -7,6 +7,23 @@ import { groupsModule } from "./groups.js";
 
 const DATA = "data/";
 const SBE = "https://cfreports.elections.virginia.gov/Report/";
+// One page design serves several states. Which one this copy shows comes from its folder (/il/, /pa/), Virginia otherwise.
+const STATES = {
+  va: { code: "va", abbr: "VA", name: "Virginia", agency: "Virginia Department of Elections", since: "1999", full: true,
+        source: "https://www.elections.virginia.gov/candidatepac-info/reporting/", sourceText: "the download center of report files from 1999 to today, and the report viewer for 2012 onward",
+        link: (r, sched) => r.report_id > 0 ? `${SBE}Schedule${sched || "A"}/${r.report_id}` : null },
+  il: { code: "il", abbr: "IL", name: "Illinois", agency: "Illinois State Board of Elections", since: "1994",
+        source: "https://elections.il.gov/CampaignDisclosure/DownloadCampaignDisclosureData.aspx", sourceText: "the Board's disclosure data files, refreshed daily", link: () => null },
+  pa: { code: "pa", abbr: "PA", name: "Pennsylvania", agency: "Pennsylvania Department of State", since: "2000",
+        source: "https://www.pa.gov/agencies/dos/resources/voting-and-elections-resources/campaign-finance-data", sourceText: "the Department's yearly full exports of campaign finance reports", link: () => null },
+};
+const ST = STATES[(location.pathname.match(/\/(il|pa)\//) || [])[1] || "va"];
+if (ST.code !== "va") {
+  document.title = `Follow the Money: ${ST.name} campaign finance`;
+  document.querySelector(".brand small").textContent = ST.name;
+  for (const h of ["#/connections", "#/registry", "#/groups", "#/elections"]) document.querySelector(`nav a[href="${h}"]`)?.remove();
+  const f = document.querySelector("footer p"); if (f) f.firstChild.textContent = `Personal project, not official. Data from the ${ST.agency}'s campaign finance reports. `;
+}
 const app = document.getElementById("app");
 
 // ---------- formatting ----------
@@ -132,7 +149,7 @@ function download(name, rows) {
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 const address = (r) => [r.address1, r.address2, [r.city, r.state].filter(Boolean).join(", "), r.zip].filter(Boolean).map(esc).join(", ");
-const sbeLink = (r) => r.report_id > 0 ? `<a class="small" href="${SBE}Schedule${esc(r.sched || "A")}/${esc(r.report_id)}" target="_blank" rel="noopener">SBE ↗</a>` : `<span class="muted small">pre-2012</span>`;
+const sbeLink = (r) => { const u = ST.link(r, r.sched); return u ? `<a class="small" href="${esc(u)}" target="_blank" rel="noopener">${ST.code === "va" ? "SBE" : "Source"} ↗</a>` : ST.code === "va" ? `<span class="muted small">pre-2012</span>` : ""; };
 const verTag = (r) => !r.latest ? ` <span class="tag gray" title="A newer version of this report replaced it">earlier version</span>` : r.kind === "large" ? ` <span class="tag warn" title="24-hour report of a large gift or expense; it is also listed on the next regular report">24-hour report</span>` : "";
 
 // ---------- pages ----------
@@ -147,8 +164,8 @@ async function home() {
   const maxR = Math.max(1, ...t.recipients.map((r) => r.a));
   set(`
   <section class="hero">
-    <h1>Follow the money in Virginia politics</h1>
-    <p class="sub">Every campaign finance record filed with the Virginia Department of Elections, from 1999 to today. Nothing filtered out.</p>
+    <h1>Follow the money in ${esc(ST.name)} politics</h1>
+    <p class="sub">Every campaign finance record filed with the ${esc(ST.agency)}, from ${esc(ST.since)} to today. Nothing filtered out.</p>
     <form class="searchbar" onsubmit="event.preventDefault(); location.hash='#/find?q='+encodeURIComponent(this.q.value)">
       <input type="search" name="q" placeholder="Search a candidate, committee, donor or vendor" autofocus>
       <button>Search</button>
@@ -309,7 +326,7 @@ async function committeePage(code, params) {
         { h: "Filed", f: (r) => date(r.submitted || r.filing_date) },
         { h: "Raised", n: 1, f: (r) => money(r.contributions_total) }, { h: "Spent", n: 1, f: (r) => money(r.expenditures) },
         { h: "Ending cash", n: 1, f: (r) => money(r.ending_balance ?? r.ending_balance_h) },
-        { h: "Original", f: (r) => r.report_id > 0 ? `<a class="small" href="${SBE}ScheduleA/${esc(r.report_id)}" target="_blank" rel="noopener">SBE ↗</a> <a class="small" href="${SBE}ReportXML/${esc(r.report_id)}" target="_blank" rel="noopener">XML ↗</a>` : '<span class="muted small">pre-2012</span>' }], rows)}
+        { h: "Original", f: (r) => ST.code !== "va" ? "" : r.report_id > 0 ? `<a class="small" href="${SBE}ScheduleA/${esc(r.report_id)}" target="_blank" rel="noopener">SBE ↗</a> <a class="small" href="${SBE}ReportXML/${esc(r.report_id)}" target="_blank" rel="noopener">XML ↗</a>` : '<span class="muted small">pre-2012</span>' }], rows)}
         <div class="pager"><button class="ghost" id="dl">Download CSV</button></div></div>`;
       document.getElementById("dl").onclick = () => download(`${code}-reports.csv`, rows);
     } else {
@@ -413,7 +430,7 @@ async function peoplePage(kind, params) {
   const yr = String(meta.years.find((y) => top[y]?.[isD ? "donors" : "payees"]?.length > 5) || meta.years[0]);
   const q0 = params.get("q") || "";
   set(`<h1>${isD ? "Donors" : "Spending"}</h1>
-    <p class="sub">${isD ? "Everyone who gave more than $100 to a Virginia committee, as listed in the filings. Donors are grouped by name and ZIP code." : "Every vendor and payee that Virginia committees reported paying. Payees are grouped by name and ZIP code."}</p>
+    <p class="sub">${isD ? "Everyone itemized as giving to a ${esc(ST.name)} committee, as listed in the filings. Donors are grouped by name and ZIP code." : "Every vendor and payee that ${esc(ST.name)} committees reported paying. Payees are grouped by name and ZIP code."}</p>
     <div class="card"><form class="searchbar" id="f"><input type="search" name="q" value="${esc(q0)}" placeholder="${isD ? "Last name, first name (e.g. Smith John) or company" : "Vendor name (e.g. Facebook)"}"><button>Search</button></form><div id="res" style="margin-top:14px"></div></div>
     <div class="card"><h2>Top ${isD ? "donors" : "payees"} in ${esc(yr)}</h2>${isD ? table([{ h: "Donor", f: (r) => `<a href="#/donor/${encodeURIComponent(r.k)}">${esc(r.name)}</a><div class="small muted">${esc([r.city, r.state].filter(Boolean).join(", "))}</div>` }, { h: "Recipients", n: 1, f: (r) => num(r.rc) }, { h: "Given", n: 1, f: (r) => money(r.a) }], top[yr]?.donors || [])
       : table([{ h: "Payee", f: (r) => `<a href="#/payee/${encodeURIComponent(r.k)}">${esc(r.name)}</a><div class="small muted">${esc([r.city, r.state].filter(Boolean).join(", "))}</div>` }, { h: "Committees", n: 1, f: (r) => num(r.pc) }, { h: "Received", n: 1, f: (r) => money(r.a) }], top[yr]?.payees || [])}</div>
@@ -478,7 +495,7 @@ async function searchPage(params) {
       <label>Record type<select id="ss"><option value="">All types</option>${Object.entries(SCHED).map(([k, v]) => `<option value="${k}" ${params.get("s") === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
       <label>From<select id="sy1">${years.map((y) => `<option ${String(y) === String(y1d) ? "selected" : ""}>${y}</option>`).join("")}</select></label>
       <label>To<select id="sy2">${years.map((y) => `<option ${String(y) === String(y2d) ? "selected" : ""}>${y}</option>`).join("")}</select></label>
-      <label>State<input type="text" id="st" maxlength="2" style="width:70px" placeholder="VA"></label>
+      <label>State<input type="text" id="st" maxlength="2" style="width:70px" placeholder="${ST.abbr}"></label>
       <label>ZIP<input type="text" id="sz" maxlength="5" style="width:90px"></label>
       <button id="go">Search</button>
     </div><div id="out"></div></div>`);
@@ -506,11 +523,11 @@ async function trendsPage() {
   const t = await json("trends.json");
   const inState = (t.in_state || []).filter((r) => r.year >= 2005).map((r) => ({ year: r.year, va: r.va || 0, other: r.other || 0 }));
   const sizes = (t.size || []).filter((r) => r.year >= 2005);
-  set(`<h1>Trends</h1><p class="sub">How Virginia campaign money has changed over time.</p>
+  set(`<h1>Trends</h1><p class="sub">How ${esc(ST.name)} campaign money has changed over time.</p>
     <div class="card"><h2>Raised and spent by year</h2>${barChart((t.by_year || []).filter((r) => r.year >= 2000), { x: "year", y: "raised", y2: "spent", label2: ["Raised", "Spent"] })}</div>
     <div class="card"><h2>Money raised by type of committee</h2>${stackChart((t.by_type || []).filter((r) => r.year >= 2000), { x: "year", key: "type", val: "raised" })}</div>
     <div class="grid g2">
-      <div class="card"><h2>Itemized gifts from Virginia vs. elsewhere</h2>${barChart(inState, { x: "year", y: "va", y2: "other", label2: ["From Virginia addresses", "From other states"] })}</div>
+      <div class="card"><h2>Itemized gifts from ${esc(ST.name)} vs. elsewhere</h2>${barChart(inState, { x: "year", y: "va", y2: "other", label2: [`From ${ST.name} addresses`, "From other states"] })}</div>
       <div class="card"><h2>Gifts by size</h2>${stackChart(sizes, { x: "year", key: "bucket", val: "amount" })}</div>
     </div>
     <div class="card"><h2>Itemized contributions by month since 2012</h2>${barChart((t.by_month || []).map((r) => ({ ...r, m: r.month })), { x: "m", y: "amount" })}</div>
@@ -521,9 +538,9 @@ async function about() {
   const meta = await json("meta.json");
   set(`<h1>About Follow the Money</h1>
     <div class="card"><h2>Where the data comes from</h2>
-      <p>Every record comes from the campaign finance reports that committees file with the Virginia Department of Elections. The site downloads the Department's published files each night and rebuilds from them:</p>
+      <p>Every record comes from the campaign finance reports that committees file with the ${esc(ST.agency)}. The site downloads the Department's published files each night and rebuilds from them:</p>
       <ul>
-        <li><a href="https://www.elections.virginia.gov/candidatepac-info/reporting/" target="_blank" rel="noopener">Virginia Department of Elections, Campaign Finance Reports</a>: the download center of report files from 1999 to today, and the report viewer for 2012 onward.</li>
+        <li><a href="${esc(ST.source)}" target="_blank" rel="noopener">${esc(ST.agency)}, campaign finance data</a>: ${esc(ST.sourceText)}.</li>
       </ul>
       <p>Last rebuilt ${date(meta.built)} from files through ${esc(meta.sbe_latest_folder || "")}.</p></div>
     <div class="card"><h2>How it's put together</h2>

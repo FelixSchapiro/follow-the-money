@@ -2,11 +2,14 @@
 import { chromium } from "playwright";
 import { readFileSync, existsSync } from "node:fs";
 const base = process.argv[2] || "http://127.0.0.1:8080/";
-const committees = existsSync("site/data/committees.json") ? JSON.parse(readFileSync("site/data/committees.json", "utf8")) : await (await fetch(base + "data/committees.json")).json();
+const DIR = process.argv[3] || "site";   // folder the base URL serves, for reading committees.json from disk
+const VA = !process.argv[3];
+const committees = existsSync(`${DIR}/data/committees.json`) ? JSON.parse(readFileSync(`${DIR}/data/committees.json`, "utf8")) : await (await fetch(base + "data/committees.json")).json();
 const top = committees[0].code;
-const pages = ["#/", "#/committees", "#/races", `#/committee/${top}`, `#/committee/${top}?tab=contributions`, `#/committee/${top}?tab=spending`,
+let pages = ["#/", "#/committees", "#/races", `#/committee/${top}`, `#/committee/${top}?tab=contributions`, `#/committee/${top}?tab=spending`,
   `#/committee/${top}?tab=other`, `#/committee/${top}?tab=reports`, "#/donors?q=smith john", "#/spending?q=facebook", "#/trends",
   "#/search?q=dominion&s=A&y1=2025&y2=2025", "#/about", "#/find?q=youngkin", "#/registry?q=republican", "#/registration/PP-12-00458", "#/groups", "#/groups?tab=nonprofits", "#/groups?tab=contractors", "#/elections", "#/connections", `#/connections/${top}`, `#/connections/${top}?k=money,staff&n=10`];
+if (!VA) pages = pages.filter((p) => !/registry|registration|groups|elections|connections|youngkin|dominion/.test(p)).concat(["#/search?q=bank&s=A"]);
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const errors = [];
