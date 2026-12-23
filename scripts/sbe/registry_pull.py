@@ -31,17 +31,21 @@ def get(url, binary=False):
     return None
 
 def redact(txt):
-    """Voter identification numbers are government ID numbers: never stored or republished."""
+    """Voter ID, taxpayer ID and SSN-shaped numbers are government ID numbers: never stored or republished."""
     lines = txt.split("\n")
     for i, ln in enumerate(lines):
         if "Voter Identification" in ln or "Voter ID" in ln:
             for j in range(i - 1, max(-1, i - 4), -1):
                 if lines[j].strip():
-                    lines[j] = re.sub(r"\b\d[\d -]{4,}\d\b", "[voter ID withheld]", lines[j])
+                    lines[j] = re.sub(r"(?<!\d)\d[\d -]{4,14}\d(?!\d)", "[voter ID withheld]", lines[j])
                     break
-            lines[i] = re.sub(r"\b\d{6,}\b", "[voter ID withheld]", lines[i])
+            lines[i] = re.sub(r"(?<!\d)\d{6,}(?!\d)", "[voter ID withheld]", lines[i])
+        if "Taxpayer" in ln or "Tax ID" in ln or "EIN" in ln.split():
+            for j in range(max(0, i - 3), min(len(lines), i + 4)):
+                lines[j] = re.sub(r"(?<![\d-])\d{2}[- ]?\d{7}(?![\d-])", "[tax ID withheld]", lines[j])
     txt = "\n".join(lines)
-    return re.sub(r"\b\d{3}-\d{2}-\d{4}\b", "[number withheld]", txt)
+    txt = re.sub(r"(?<![\d-])\d{2}-\d{7}(?![\d-])", "[tax ID withheld]", txt)              # EIN anywhere
+    return re.sub(r"(?<![\d-])\d{3}-\d{2}-\d{4}(?![\d-])", "[number withheld]", txt)       # SSN-shaped anywhere
 
 def now():
     return datetime.datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
