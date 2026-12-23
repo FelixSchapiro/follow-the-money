@@ -3,6 +3,7 @@
 import * as duckdb from "@duckdb/duckdb-wasm";
 import { connectionsModule } from "./connections.js";
 import { registryModule } from "./registry.js";
+import { groupsModule } from "./groups.js";
 
 const DATA = "data/";
 const SBE = "https://cfreports.elections.virginia.gov/Report/";
@@ -463,6 +464,7 @@ async function personPage(kind, key) {
       ${table([{ h: "Date", f: (r) => date(r.d) }, { h: "Committee", f: (r) => clink(r.c) }, ...(isD ? [{ h: "Type", f: (r) => esc(SCHED[r.s] || r.s) }] : [{ h: "Purpose", f: (r) => esc(r.p || "") }]),
         { h: "Amount", n: 1, f: (r) => money(r.a, 2) + (r.l ? "" : ' <span class="tag gray">not counted</span>') }, { h: "", f: (r) => sbeLink({ report_id: r.r, sched: isD ? r.s : "D" }) }], items)}
       <div class="pager"><button class="ghost" id="dl">Download CSV</button></div></div>`);
+  if (isD) grp().donorBadges(key).then((h) => { if (h) document.querySelector("#app .grid.g2")?.insertAdjacentHTML("beforebegin", h); }).catch(() => {});
   document.getElementById("dl").onclick = () => download(`${normKey(p.name).replace(/ /g, "-")}.csv`, items.map((x) => ({ date: toDate(x.d)?.toISOString().slice(0, 10), committee_code: x.c, committee: cname(x.c), amount: x.a, report_id: x.r, schedule: x.s, purpose: x.p, counted_in_totals: x.l })));
 }
 
@@ -534,7 +536,8 @@ async function about() {
       </ul></div>`);
 }
 
-let connMod = null, regMod = null;
+let connMod = null, regMod = null, grpMod = null;
+const grp = () => grpMod ??= groupsModule({ esc, money, short$, num, set, loading, json, committees, cmap: () => committeeMap, cname, clink, files, query, sqlStr, table, normKey, date, partyClass });
 const reg = () => regMod ??= registryModule({ esc, num, set, loading, json, committees, cmap: () => committeeMap, files, query, sqlStr, table, normKey });
 const conn = () => connMod ??= connectionsModule({ esc, money, short$, num, set, loading, json, committees, cmap: () => committeeMap, cname, files, query, sqlStr, plain, partyClass, table });
 
@@ -559,6 +562,9 @@ async function route() {
       case "payee": return await personPage("payees", seg.slice(1).join("/"));
       case "connections": return await conn().page(seg[1], params);
       case "registry": return await reg().search(params);
+      case "groups": return await grp().page(params);
+      case "group": return await grp().group(seg[1]);
+      case "elections": return await grp().elections(params);
       case "registration": return await reg().detail(seg.slice(1).join("/"));
       case "search": return await searchPage(params);
       case "trends": return await trendsPage();

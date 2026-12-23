@@ -6,7 +6,7 @@ const committees = existsSync("site/data/committees.json") ? JSON.parse(readFile
 const top = committees[0].code;
 const pages = ["#/", "#/committees", "#/races", `#/committee/${top}`, `#/committee/${top}?tab=contributions`, `#/committee/${top}?tab=spending`,
   `#/committee/${top}?tab=other`, `#/committee/${top}?tab=reports`, "#/donors?q=smith john", "#/spending?q=facebook", "#/trends",
-  "#/search?q=dominion&s=A&y1=2025&y2=2025", "#/about", "#/find?q=youngkin", "#/registry?q=republican", "#/registration/PP-12-00458", "#/connections", `#/connections/${top}`, `#/connections/${top}?k=money,staff&n=10`];
+  "#/search?q=dominion&s=A&y1=2025&y2=2025", "#/about", "#/find?q=youngkin", "#/registry?q=republican", "#/registration/PP-12-00458", "#/groups", "#/groups?tab=nonprofits", "#/groups?tab=contractors", "#/elections", "#/connections", `#/connections/${top}`, `#/connections/${top}?k=money,staff&n=10`];
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const errors = [];

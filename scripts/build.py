@@ -511,6 +511,12 @@ import registry
 registry_file = registry.build(con, log, PQ, OUT)
 from links import build_links
 link_files = build_links(con, q, log, PQ, OUT, MAX_FILE_BYTES)
+import extra
+try:
+    extra_files = extra.build(con, log, PQ, OUT)
+except Exception as e:      # other sources must never break the SBE build
+    print("DIAG extra sources failed:", repr(e), flush=True)
+    extra_files = {}
 
 # ---------- JSON summaries ----------
 def dump(name, obj):
@@ -579,7 +585,7 @@ meta = {
   "latest_submitted": q("select max(submitted) from reports")[0][0],
   "unreadable_rows": sum(r[1] for r in rejects),
   "years": years,
-  "files": {"tx": tx_files, "reports": "reports.parquet", "donors": ranges(donor_files), "payees": ranges(payee_files), "links": link_files, "registry": registry_file},
+  "files": {"tx": tx_files, "reports": "reports.parquet", "donors": ranges(donor_files), "payees": ranges(payee_files), "links": link_files, "registry": registry_file, **extra_files},
 }
 dump("meta.json", meta)
 total = sum(os.path.getsize(p) for p in glob.glob(f"{OUT}/**/*", recursive=True) if os.path.isfile(p))

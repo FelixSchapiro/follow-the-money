@@ -5,3 +5,6 @@ build.duckdb*
 norm/
 normalize-stats.json
 __pycache__/
+irs/
+eva/
+elections/

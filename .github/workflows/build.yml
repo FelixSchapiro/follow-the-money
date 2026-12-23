@@ -40,9 +40,13 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install duckdb
-      - name: Get SBE registration statements
+      - name: Get registration statements and other sources
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release download sbe-registry -p registry.jsonl.gz || echo "no registration statements yet"
+        run: |
+          gh release download sbe-registry -p registry.jsonl.gz || echo "no registration statements yet"
+          gh release download irs-data -D irs -p "*.parquet" || echo "no IRS files yet"
+          gh release download eva-data -D eva -p "orders_*.parquet" || echo "no eVA files yet"
+          gh release download elections-data -D elections -p results.parquet || echo "no election results yet"
       - name: Build data files
         run: python3 scripts/normalize.py && python3 scripts/build.py && rm -rf build.duckdb norm
       - uses: actions/setup-node@v4
