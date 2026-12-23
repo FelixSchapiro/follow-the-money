@@ -39,7 +39,7 @@ for fy in sorted(years):
     order, total, change, ordered, ptype = C(5), C(10), C(11), C(21), C(30)
     ent_code, entity, vendor, vcity, vstate, vzip = C(0), C(1), C(37), C(40), C(41), C(42)
     num = lambda x: f"try_cast(replace(replace({x}, ',', ''), '$', '') as double)"
-    date = f"coalesce(try_strptime({ordered}, '%Y/%m/%d'), try_strptime(left({ordered}, 19), '%Y-%m-%d %H:%M:%S'), try_strptime(left({ordered}, 10), '%Y-%m-%d'), try_strptime({ordered}, '%m/%d/%Y'))"
+    date = f"coalesce(try_strptime({ordered}, '%Y/%m/%d'), try_strptime(left({ordered}, 19), '%Y-%m-%d %H:%M:%S'), try_strptime(left({ordered}, 10), '%Y-%m-%d'), try_strptime({ordered}, '%m/%d/%Y %I:%M:%S %p'), try_strptime(split_part({ordered}, ' ', 1), '%m/%d/%Y'))"
     # Each order version is its own row; Line Total Change is the net change from the version before,
     # so summing it gives each line's final value without counting versions twice.
     con.execute(f"""copy (
@@ -49,6 +49,8 @@ for fy in sorted(years):
         round(sum(coalesce({num(change)}, 0)), 2) amount,
         count(distinct regexp_replace({order}, '-V[0-9]+$', '')) orders, count(*) lines
       from raw where nullif(trim({vendor}), '') is not null
+        and regexp_matches({order}, '^[A-Za-z0-9]+_[A-Za-z0-9-]+$')     -- rows whose columns shifted (bad quoting) fail this
+        and {num(change)} is not null
       group by all) to 'eva/{out}' (format parquet, compression zstd)""")
     n = con.execute(f"select count(*), round(sum(amount)), count(*) filter (where month is null) from 'eva/{out}'").fetchone()
     print(fy, "rows", con.execute("select count(*) from raw").fetchone()[0], "-> summary rows", n[0], "total", n[1], "no date", n[2],
