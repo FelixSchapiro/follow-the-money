@@ -51,7 +51,7 @@ while True:
     if h is None:
         break
     if pages is None:
-        m = re.search(r"Page \d+ of (\d+)", h); pages = int(m.group(1)) if m else 1
+        m = re.search(r"Page\s+\d+\s+of\s+(\d+)", html.unescape(re.sub(r"<[^>]+>", " ", h))); pages = int(m.group(1)) if m else 3000
         print("list pages", pages, flush=True)
     n = 0
     for row in row_re.findall(h):
