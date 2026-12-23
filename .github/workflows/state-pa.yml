@@ -1,0 +1,24 @@
+name: Pennsylvania data
+on:
+  schedule: [{ cron: "17 11 * * 1" }]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install duckdb
+      - name: Get earlier files
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download pa-data -D states/pa || echo "first run"
+      - run: python scripts/states/pa_pull.py
+      - name: Save
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view pa-data >/dev/null 2>&1 || gh release create pa-data --title "Pennsylvania data" --notes "Pennsylvania Department of State campaign finance full exports, saved as Parquet."
+          ls states/pa/*.parquet >/dev/null 2>&1 && gh release upload pa-data states/pa/*.parquet states/pa/seen.txt --clobber

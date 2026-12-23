@@ -1,0 +1,48 @@
+"""Pennsylvania Department of State campaign finance full exports, one ZIP per year (2000 on).
+Each year's five files are saved as Parquet in states/pa/<kind>_<year>.parquet. Years already
+saved are skipped unless the source file changed (tracked by Last-Modified in states/pa/seen.txt)."""
+import datetime, glob, os, shutil, subprocess, sys, zipfile, duckdb
+
+UA = "va-follow-the-money/1.0 (personal open-data project)"
+URL = "https://www.pa.gov/content/dam/copapwp-pagov/en/dos/resources/voting-and-elections/campaign-finance/campaign-finance-data/{}.zip"
+COLS = {
+ "filer": "CampaignfinanceID,FILERID,EYEAR,SubmittedDate,CYCLE,AMMEND,TERMINATE,FILERTYPE,FILERNAME,OFFICE,DISTRICT,PARTY,ADDRESS1,ADDRESS2,CITY,STATE,ZIPCODE,COUNTY,PHONE,BEGINNING,MONETARY,INKIND",
+ "contrib": "CampaignFinanceID,FilerID,EYEAR,SubmittedDate,CYCLE,Section,CONTRIBUTOR,ADDRESS1,ADDRESS2,CITY,STATE,ZIPCODE,OCCUPATION,ENAME,EADDRESS1,EADDRESS2,ECITY,ESTATE,EZIPCODE,CONTDATE1,CONTAMT1,CONTDATE2,CONTAMT2,CONTDATE3,CONTAMT3,CONTDESC",
+ "expense": "CampaignFinanceID,FILERID,EYEAR,SubmittedDate,CYCLE,EXPNAME,ADDRESS1,ADDRESS2,CITY,STATE,ZIPCODE,EXPDATE,EXPAMT,EXPDESC",
+ "debt": "CampaignFinanceID,FILERID,EYEAR,SubmittedDate,CYCLE,DBTNAME,ADDRESS1,ADDRESS2,CITY,STATE,ZIPCODE,DBTDATE,DBTAMT,DBTDESC",
+ "receipt": "CampaignFinanceID,FILERID,EYEAR,SubmittedDate,CYCLE,RECNAME,ADDRESS1,ADDRESS2,CITY,STATE,ZIPCODE,RECDESC,RECDATE,RECAMT",
+}
+os.makedirs("states/pa", exist_ok=True)
+seen = dict(l.rstrip("\n").split("\t", 1) for l in open("states/pa/seen.txt")) if os.path.exists("states/pa/seen.txt") else {}
+con = duckdb.connect()
+changed = []
+for y in range(2000, datetime.date.today().year + 1):
+    head = subprocess.run(["curl", "-sIL", "-A", UA, "--max-time", "60", URL.format(y)], capture_output=True, text=True).stdout
+    lm = next((l.split(":", 1)[1].strip() for l in head.splitlines() if l.lower().startswith("last-modified")), "")
+    if " 200" not in head:
+        print(y, "not available", flush=True); continue
+    if seen.get(str(y)) == lm and len(glob.glob(f"states/pa/*_{y}.parquet")) >= 3:
+        print(y, "unchanged", lm, flush=True); continue
+    z = f"states/pa/{y}.zip"
+    r = subprocess.run(["curl", "-sSL", "--retry", "4", "--max-time", "1200", "-A", UA, "-o", z, "-w", "%{http_code}", URL.format(y)], capture_output=True, text=True)
+    if r.stdout != "200" or not zipfile.is_zipfile(z):
+        print(y, "download failed", r.stdout, flush=True); continue
+    d = f"states/pa/x{y}"; shutil.rmtree(d, ignore_errors=True)
+    zipfile.ZipFile(z).extractall(d)
+    for f in glob.glob(f"{d}/**/*.txt", recursive=True):
+        kind = os.path.basename(f).split("_")[0].lower()
+        if kind not in COLS: print(y, "unknown file", f, flush=True); continue
+        first = open(f, encoding="latin-1").readline()
+        has_header = first.upper().startswith("CAMPAIGNFINANCEID")
+        names = COLS[kind].split(",")
+        con.execute(f"""copy (select *, {y} AS file_year from read_csv('{f}', delim=',', quote='"', escape='"', header={str(has_header).lower()},
+              columns={{{', '.join(f"'{c}': 'VARCHAR'" for c in names)}}}, strict_mode=false, null_padding=true,
+              ignore_errors=true, parallel=false, encoding='latin-1'))
+            to 'states/pa/{kind}_{y}.parquet' (format parquet, compression zstd)""")
+        n = con.execute(f"select count(*) from 'states/pa/{kind}_{y}.parquet'").fetchone()[0]
+        print(y, kind, "header" if has_header else "no header", n, "rows", flush=True)
+    shutil.rmtree(d, ignore_errors=True); os.remove(z)
+    seen[str(y)] = lm; changed.append(y)
+with open("states/pa/seen.txt", "w") as fh:
+    for k, v in sorted(seen.items()): fh.write(f"{k}\t{v}\n")
+print("changed years", changed)

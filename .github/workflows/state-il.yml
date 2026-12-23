@@ -1,0 +1,20 @@
+name: Illinois data
+on:
+  schedule: [{ cron: "41 10 * * *" }]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install duckdb
+      - run: python scripts/states/il_pull.py
+      - name: Save
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view il-data >/dev/null 2>&1 || gh release create il-data --title "Illinois data" --notes "Illinois State Board of Elections campaign disclosure files, saved as Parquet."
+          gh release upload il-data states/il/*.parquet --clobber
