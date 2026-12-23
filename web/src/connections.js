@@ -8,6 +8,7 @@ export const KINDS = {
   contact: { label: "Same filing email, phone or address", kinds: ["email", "phone", "address"], color: "#d97706" },
   authorizer: { label: "Same name authorized spending", kinds: ["authorizer"], color: "#64748b" },
 };
+const arr = (v) => v == null ? [] : Array.isArray(v) ? v : typeof v.toArray === "function" ? [...v.toArray()] : [...v];
 const groupOf = (kind) => Object.keys(KINDS).find((g) => KINDS[g].kinds.includes(kind));
 
 export function connectionsModule(h) {
@@ -16,7 +17,7 @@ export function connectionsModule(h) {
   function reasons(rows, code) {
     const out = [];
     for (const r of rows) {
-      const items = (r.items || []).map((i) => (i.toJSON ? i.toJSON() : i));
+      const items = arr(r.items).map((i) => (i.toJSON ? i.toJSON() : i));
       const years = r.y0 ? ` (${r.y0}${r.y1 && r.y1 !== r.y0 ? "–" + r.y1 : ""})` : "";
       const more = r.shared > items.length ? ` and ${num(r.shared - items.length)} more` : "";
       const payees = () => items.map((i) => `<a href="#/payee/${encodeURIComponent(i.k)}">${esc(i.label)}</a> <span class="muted">(${esc(short$(i.aa))} / ${esc(short$(i.ab))}, paid by ${num(plain(i.x))} committees)</span>`).join("; ");
@@ -155,7 +156,7 @@ export function connectionsModule(h) {
     const domKind = (rs) => { const m = {}; for (const r of rs) { const g = groupOf(r.kind); m[g] = (m[g] || 0) + r.score; } return Object.entries(m).sort((a, b) => b[1] - a[1])[0][0]; };
     const nodes = [{ id: code, strength: Infinity }, ...top.map((t) => ({ id: t.b, strength: t.s }))];
     const edges = [...top.map((t) => ({ source: code, target: t.b, s: t.s, g: domKind(t.rows), kinds: t.rows.map((r) => r.kind), center: true })),
-      ...cross.map((x) => { const ks = [...(x.kinds.toArray ? x.kinds.toArray() : x.kinds)]; const m = {}; ks.forEach((k) => (m[groupOf(k)] = 1)); return { source: x.a, target: x.b, s: x.s, g: Object.keys(m)[0], kinds: ks, center: false }; })];
+      ...cross.map((x) => { const ks = arr(x.kinds); const m = {}; ks.forEach((k) => (m[groupOf(k)] = 1)); return { source: x.a, target: x.b, s: x.s, g: Object.keys(m)[0], kinds: ks, center: false }; })];
     net.innerHTML = draw(code, nodes, edges);
     why.innerHTML = `<div class="card"><h2>${num(ranked.length)} connected committees${ranked.length > size ? `, strongest ${num(size)} on the map` : ""}</h2>
       ${table([{ h: "Committee", f: (t) => `<a href="#/connections/${encodeURIComponent(t.b)}">${esc(cname(t.b))}</a><div class="small muted">${esc(cmap().get(t.b)?.type || "")}</div>` },
