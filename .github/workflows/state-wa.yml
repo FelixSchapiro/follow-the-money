@@ -14,7 +14,8 @@ jobs:
       - run: pip install duckdb
       - run: df -h . && python scripts/states/csv_pull.py wa
       - name: Save
+        if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release view wa-data >/dev/null 2>&1 || gh release create wa-data --title "Washington data" --notes "Washington campaign finance downloads, saved as Parquet."
-          gh release upload wa-data states/wa/*.parquet --clobber
+          ls states/wa/*.parquet >/dev/null 2>&1 && gh release upload wa-data states/wa/*.parquet --clobber

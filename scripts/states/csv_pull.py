@@ -6,9 +6,11 @@ import glob, os, shutil, subprocess, sys, zipfile, duckdb
 UA = "va-follow-the-money/1.0 (personal open-data project)"
 SOURCES = {
   # Washington Public Disclosure Commission open data (full tables, updated daily)
-  "wa": [("contributions", "https://data.wa.gov/api/views/kv7h-kjye/rows.csv?accessType=DOWNLOAD"),
-         ("expenditures", "https://data.wa.gov/api/views/tijg-9zyp/rows.csv?accessType=DOWNLOAD"),
-         ("summary", "https://data.wa.gov/api/views/3h9x-7bvm/rows.csv?accessType=DOWNLOAD")],
+  # (dataset ids are looked up by title in the Socrata catalog, so a renamed id doesn't break the pull)
+  "wa": [("contributions", "socrata:Contributions to Candidates and Political Committees"),
+         ("expenditures", "socrata:Expenditures by Candidates and Political Committees"),
+         ("summary", "socrata:Campaign Finance Summary"),
+         ("loans", "socrata:Loans to Candidates and Political Committees")],
   # Texas Ethics Commission full campaign finance database (one ZIP of many CSVs, updated nightly)
   "tx": [("zip", "https://prd.tecprd.ethicsefile.com/public/cf/public/TEC_CF_CSV.zip")],
 }
@@ -26,7 +28,20 @@ def to_parquet(src, name):
     os.remove(src)
 
 ok = True
+def socrata(title):
+    import json, urllib.parse
+    q = urllib.parse.quote(title)
+    r = subprocess.run(["curl", "-sS", "--max-time", "60", "-A", UA, f"https://api.us.socrata.com/api/catalog/v1?domains=data.wa.gov&search_context=data.wa.gov&q={q}&limit=20"], capture_output=True, text=True)
+    for x in json.loads(r.stdout).get("results", []):
+        if x["resource"]["name"].strip().lower() == title.lower() and x["resource"].get("type") == "dataset":
+            print(title, "->", x["resource"]["id"], flush=True)
+            return f"https://data.wa.gov/api/views/{x['resource']['id']}/rows.csv?accessType=DOWNLOAD"
+    print(title, "not found in catalog", [x["resource"]["name"] for x in json.loads(r.stdout).get("results", [])][:10], flush=True)
+
 for name, url in SOURCES[st]:
+    if url.startswith("socrata:"):
+        url = socrata(url[8:])
+        if not url: ok = False; continue
     out = f"{d}/{name}.download"
     r = subprocess.run(["curl", "-sSL", "--retry", "4", "--max-time", "3600", "-A", UA, "-o", out, "-w", "%{http_code}", url], capture_output=True, text=True)
     if r.stdout != "200":

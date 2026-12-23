@@ -14,7 +14,8 @@ jobs:
       - run: pip install duckdb
       - run: df -h . && python scripts/states/csv_pull.py tx
       - name: Save
+        if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release view tx-data >/dev/null 2>&1 || gh release create tx-data --title "Texas data" --notes "Texas campaign finance downloads, saved as Parquet."
-          gh release upload tx-data states/tx/*.parquet --clobber
+          ls states/tx/*.parquet >/dev/null 2>&1 && gh release upload tx-data states/tx/*.parquet --clobber
