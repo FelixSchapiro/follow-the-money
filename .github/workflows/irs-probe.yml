@@ -1,0 +1,26 @@
+name: IRS probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Political organizations full data file
+        run: |
+          UA="va-follow-the-money/1.0 (personal open-data project)"
+          curl -sSL -A "$UA" -o pod.zip -w "%{http_code} %{size_download}\n" https://forms.irs.gov/app/pod/dataDownload/fullData || true
+          file pod.zip; unzip -l pod.zip | head
+          unzip -p pod.zip | head -c 1500; echo
+          unzip -p pod.zip | cut -d'|' -f1 | sort | uniq -c | sort -rn | head -20
+          echo "--- one line of each type (field counts)"
+          unzip -p pod.zip | awk -F'|' '!seen[$1]++ {print $1, NF}' | head -20
+          echo "--- VA-addressed 8871 orgs"; unzip -p pod.zip | awk -F'|' '$1=="1"' | grep -c '|VA|' || true
+      - name: Exempt organizations (Virginia)
+        run: |
+          curl -sSL -o eo_va.csv -w "%{http_code} %{size_download}\n" https://www.irs.gov/pub/irs-soi/eo_va.csv
+          head -3 eo_va.csv; wc -l eo_va.csv
+          python3 -c "import csv,collections;r=csv.DictReader(open('eo_va.csv'));c=collections.Counter(x['SUBSECTION'] for x in r);print(c.most_common(12))"
+      - name: 990 e-file index
+        run: |
+          curl -sSL -o idx.csv -w "%{http_code} %{size_download}\n" https://apps.irs.gov/pub/epostcard/990/xml/2025/index_2025.csv || true
+          head -3 idx.csv; wc -l idx.csv
+          curl -sSL https://www.irs.gov/charities-non-profits/form-990-series-downloads | grep -o 'https://apps.irs.gov/pub/epostcard/990/xml/2025/[^"]*' | head -20
