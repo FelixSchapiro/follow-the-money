@@ -1,0 +1,23 @@
+name: eVA probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install duckdb
+      - run: |
+          UA="va-follow-the-money/1.0 (personal open-data project)"
+          curl -sSL -A "$UA" -o y17.csv https://data.virginia.gov/dataset/c637a72b-e875-41a7-9f44-67c3e1168546/resource/651dab1e-e820-4d9a-8de0-7b14881ab638/download/rows.csv
+          curl -sSL -A "$UA" -o y21.csv https://data.virginia.gov/dataset/c1d1121f-f6cc-4985-92ba-4a20a15107ae/resource/15a57b71-f8ad-4fc2-adf3-eabec8691210/download/rows.csv
+          head -c 700 y17.csv; echo; echo ----; head -c 1500 y21.csv; echo
+          python3 - <<'PY'
+          import duckdb
+          c=duckdb.connect()
+          c.execute("create table r as select * from read_csv('y17.csv', all_varchar=true, header=true, ignore_errors=true, strict_mode=false, null_padding=true, parallel=false)")
+          cols=[x[0] for x in c.execute('describe r').fetchall()]
+          q=lambda i: '"'+cols[i]+'"'
+          print(c.execute(f"select {q(5)}, {q(10)}, {q(11)}, {q(21)}, {q(37)} from r order by try_cast(replace({q(11)},',','') as double) desc nulls last limit 8").fetchall())
+          print(c.execute(f"select {q(21)} from r where {q(21)} is not null and try_strptime({q(21)}, '%Y/%m/%d') is null limit 5").fetchall())
+          PY
