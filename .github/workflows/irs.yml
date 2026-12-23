@@ -1,0 +1,23 @@
+name: IRS political and nonprofit files
+on:
+  schedule:
+    - cron: "47 8 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: irs, cancel-in-progress: false }
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install duckdb
+      - run: python3 scripts/irs/pull.py
+      - name: Save
+        run: |
+          gh release view irs-data >/dev/null 2>&1 || gh release create irs-data --title "IRS political and nonprofit records (data)" --notes "Virginia-related 527 filings and Virginia exempt organizations, refreshed weekly. Data, not a software release."
+          gh release upload irs-data irs/*.parquet --clobber
