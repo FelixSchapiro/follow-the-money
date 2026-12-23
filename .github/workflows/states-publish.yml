@@ -1,0 +1,52 @@
+name: Other states publish (Cloudflare Pages)
+# Builds every other state and publishes them together to a Cloudflare Pages project.
+# Off until the repo has the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (Felix adds them), and only runs when started by hand.
+on:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs: { ready: "${{ steps.c.outputs.ready }}" }
+    steps:
+      - id: c
+        env: { T: "${{ secrets.CLOUDFLARE_API_TOKEN }}", A: "${{ secrets.CLOUDFLARE_ACCOUNT_ID }}" }
+        run: |
+          if [ -n "$T" ] && [ -n "$A" ]; then echo "ready=yes" >> $GITHUB_OUTPUT; else echo "ready=no" >> $GITHUB_OUTPUT; echo "Cloudflare secrets not set; nothing to publish."; fi
+  build:
+    needs: check
+    if: needs.check.outputs.ready == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy: { matrix: { state: [il, pa, tx, wa, co] }, max-parallel: 3 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install duckdb
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download ${{ matrix.state }}-data -D states/${{ matrix.state }} -p "*.parquet"
+      - env: { FTM_STATE: "${{ matrix.state }}", FTM_OUT: "out/${{ matrix.state }}/data", FTM_MAX_MB: "24" }
+        run: python3 scripts/build.py && rm -f build.duckdb && find out -type f -size +25M -print -exec false {} +
+      - uses: actions/upload-artifact@v4
+        with: { name: "state-${{ matrix.state }}", path: out, retention-days: 2 }
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: npm ci && npm run build:web
+      - uses: actions/download-artifact@v4
+        with: { pattern: "state-*", path: out, merge-multiple: true }
+      - name: Put the pages beside each state's data
+        run: |
+          mkdir -p pub
+          for d in out/*/; do st=$(basename $d); mkdir -p pub/$st; cp -r $d/data pub/$st/; for f in site/*; do [ -f "$f" ] && cp "$f" pub/$st/; done; done
+          printf '<!doctype html><meta charset="utf-8"><title>Follow the Money: other states</title><h1>Follow the Money</h1><p>Personal project, not official.</p><ul>%s</ul>' \
+            "$(for d in pub/*/; do st=$(basename $d); echo "<li><a href=\"$st/\">$(echo $st | tr a-z A-Z)</a></li>"; done)" > pub/index.html
+          echo "files: $(find pub -type f | wc -l)"; du -sh pub
+      - name: Publish
+        env: { CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}", CLOUDFLARE_ACCOUNT_ID: "${{ secrets.CLOUDFLARE_ACCOUNT_ID }}" }
+        run: npx --yes wrangler@4 pages deploy pub --project-name follow-the-money-states --branch main --commit-dirty=true
