@@ -14,6 +14,11 @@ SOURCES = {
   # Texas Ethics Commission full campaign finance database (one ZIP of many CSVs, updated nightly)
   "tx": [("zip", "https://prd.tecprd.ethicsefile.com/public/cf/public/TEC_CF_CSV.zip")],
   # Colorado TRACER bulk files, one ZIP per year and type
+  # Minnesota Campaign Finance Board downloads (itemized items over $200, all filer types, refreshed with each filing period).
+  # The page gives each file a numeric link that can change, so links are found by the file name they serve.
+  "mn": [("contributions", "mnpage:All - Itemized Contributions Received"),
+         ("expenditures", "mnpage:All - Itemized General Expenditures and Contributions Made"),
+         ("independent", "mnpage:All - Itemized Independent Expenditures")],
   "co": [(f"{y}_{k}", f"https://tracer.sos.colorado.gov/PublicSite/Docs/BulkDataDownloads/{y}_{k}Data.csv.zip")
          for y in range(2000, 2027) for k in ("Contribution", "Expenditure", "Loan")],
 }
@@ -62,7 +67,21 @@ def soda_pages(rid, out, page=50000):
             time.sleep(0.5)
     os.remove(out + ".part"); print(rid, "pages done", off, flush=True); return True
 
+MN_PAGE = "https://cfb.mn.gov/reports-and-data/self-help/data-downloads/campaign-finance/"
+def mnpage(prefix):
+    import re
+    page = subprocess.run(["curl", "-sSL", "--max-time", "60", "-A", UA, MN_PAGE], capture_output=True, text=True).stdout
+    for q in sorted(set(re.findall(r'\?download=-?\d+', page))):
+        h = subprocess.run(["curl", "-sSI", "--max-time", "60", "-A", UA, MN_PAGE + q], capture_output=True, text=True).stdout
+        m = re.search(r'filename="([^"]+)"', h)
+        if m and m.group(1).startswith(prefix):
+            print(prefix, "->", q, m.group(1), flush=True); return MN_PAGE + q
+    print(prefix, "not found on page", flush=True)
+
 for name, url in SOURCES[st]:
+    if url.startswith("mnpage:"):
+        url = mnpage(url[7:])
+        if not url: ok = False; continue
     if url.startswith("socrata:"):
         rid = socrata(url[8:])
         if not rid: ok = False; continue
