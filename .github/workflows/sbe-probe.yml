@@ -23,4 +23,4 @@ jobs:
           UA="va-follow-the-money/1.0 (personal open-data project)"
           curl -sSL -A "$UA" -o s.pdf https://cf.elections.virginia.gov/Printable/StatementOfOrganization/a1f8792b-3e82-e111-9bed-984be103f032/pdf/cfreports
           file s.pdf; ls -l s.pdf
-          pdftotext -layout s.pdf - | head -120
+          pdftotext -layout s.pdf - | sed -n "120,400p" | grep -v "^\s*$"
