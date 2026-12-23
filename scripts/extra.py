@@ -113,7 +113,7 @@ def build(con, log, PQ, OUT):
         dump(OUT, "elections_years.json", [])
     else:
         con.execute("""create or replace table cand_keys as
-          select code, candidate, latest_cycle, lower(regexp_extract(key(candidate), '^(\\S+)')) f,
+          select code, candidate, latest_cycle, lower(regexp_extract(regexp_replace(key(candidate), '^((mr|mrs|ms|miss|dr|hon|honorable|the|rev|judge|sen|del|delegate|senator) )+', ''), '^(\\S+)')) f,
             lower(regexp_extract(regexp_replace(key(candidate), ' (jr|sr|ii|iii|iv)$', ''), '(\\S+)$')) l
           from committees where candidate is not null""")
         con.execute(f"""copy (
@@ -124,7 +124,7 @@ def build(con, log, PQ, OUT):
               lower(regexp_extract(key(candidate_name), '^(\\S+)')) f,
               lower(regexp_extract(regexp_replace(key(candidate_name), ' (jr|sr|ii|iii|iv)$', ''), '(\\S+)$')) l
             from 'elections/results.parquet'
-            where candidate_name not in ('Write-Ins', 'Total Votes Cast', 'Undervotes', 'Overvotes') and candidate_name is not null),
+            where candidate_name is not null and not regexp_matches(lower(candidate_name), '^(write-?ins?|total|undervotes|overvotes|blank|scattering)')),
           m as (select r.contest_id, r.candidate, min(c.code) code, count(distinct c.code) n from r join cand_keys c on c.l = r.l and c.f = r.f
                   and abs(coalesce(try_cast(regexp_extract(c.latest_cycle, '(\\d{{4}})') as int), year(r.date)) - year(r.date)) <= 4 group by 1, 2)
           select r.* exclude (f, l), year(r.date) "year", case when m.n = 1 then m.code end code

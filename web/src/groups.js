@@ -68,13 +68,13 @@ export function groupsModule(h) {
         <label style="flex:1">Filter<input id="eq" type="search" value="${esc(q)}" placeholder="Office, district or candidate"></label></div><div id="er">${loading()}</div>`);
     const go = () => { location.hash = "#/elections?" + new URLSearchParams({ y: document.getElementById("ey").value, ...(document.getElementById("eq").value ? { q: document.getElementById("eq").value } : {}) }); };
     document.getElementById("ey").onchange = go; document.getElementById("eq").onchange = go;
-    const rows = await query(`select * from read_parquet(${await files([meta.files.elections])}) where "year" = ${y} order by date desc, office, district, votes desc`);
+    const rows = await query(`select * replace (strftime(date, '%Y-%m-%d') as date) from read_parquet(${await files([meta.files.elections])}) where "year" = ${y} order by date desc, office, district, votes desc`);
     const k = normKey(q);
     const contests = new Map();
     for (const r of rows) { if (k && !normKey([r.office, r.district, r.candidate].join(" ")).includes(k)) continue; const id = r.contest_id; if (!contests.has(id)) contests.set(id, []); contests.get(id).push(r); }
     document.getElementById("er").innerHTML = [...contests.values()].slice(0, 400).map((cs) => {
       const c0 = cs[0], tot = cs.reduce((s, r) => s + (Number(r.votes) || 0), 0);
-      return `<div class="card"><h3>${esc(c0.office)}${c0.district ? " · " + esc(c0.district) : ""}</h3><p class="small muted">${esc(String(c0.date).slice(0, 10))} · ${esc(c0.election_type || "")}${c0.primary_party ? " · " + esc(c0.primary_party) + " primary" : ""}</p>
+      return `<div class="card"><h3>${esc(c0.office)}${c0.district ? " · " + esc(c0.district) : ""}</h3><p class="small muted">${esc(date(c0.date))} · ${esc(c0.election_type || "")}${c0.primary_party ? " · " + esc(c0.primary_party) + " primary" : ""}</p>
         ${table([{ h: "Candidate", f: (r) => `${r.winner ? "<strong>" : ""}${esc(r.candidate)}${r.winner ? "</strong> ✓" : ""}<div class="small ${partyClass(r.party)}">${esc(r.party || "")}</div>` },
                  { h: "Votes", n: 1, f: (r) => num(Number(r.votes)) + `<div class="small muted">${tot ? ((Number(r.votes) / tot) * 100).toFixed(1) + "%" : ""}</div>` },
                  { h: "Raised (all reports)", n: 1, f: (r) => r.code && cmap().get(r.code) ? `<a href="#/committee/${encodeURIComponent(r.code)}">${esc(short$(cmap().get(r.code).raised))}</a>` : `<span class="muted">—</span>` }], cs)}</div>`;
