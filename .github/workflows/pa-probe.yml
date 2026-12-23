@@ -1,0 +1,15 @@
+name: PA probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sSL -A "va-follow-the-money/1.0" -o p.zip https://www.pa.gov/content/dam/copapwp-pagov/en/dos/resources/voting-and-elections/campaign-finance/campaign-finance-data/2017.zip
+          unzip -o -q p.zip; f=$(ls */contrib_2017.txt 2>/dev/null || ls contrib_2017.txt)
+          echo "file $f"; head -3 "$f" | cat -A | cut -c1-400
+          echo ---- HENZE; grep -n -m2 "HENZE" "$f" | cat -A | cut -c1-500
+          echo ---- RUSCH; grep -n -m2 "RUSCH" "$f" | cat -A | cut -c1-600
+          echo ---- lines with odd quote counts; awk -F'"' 'NF%2==0{c++} END{print c" of "NR}' "$f"
+          echo ---- sample odd; awk -F'"' 'NF%2==0' "$f" | head -5 | cat -A | cut -c1-400
+          echo ---- first field shapes; cut -c1-12 "$f" | sed 's/[0-9]/9/g' | sort | uniq -c | sort -rn | head
