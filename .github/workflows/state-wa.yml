@@ -1,0 +1,20 @@
+name: Washington data
+on:
+  schedule: [{ cron: "23 9 * * 2" }]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install duckdb
+      - run: df -h . && python scripts/states/csv_pull.py wa
+      - name: Save
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view wa-data >/dev/null 2>&1 || gh release create wa-data --title "Washington data" --notes "Washington campaign finance downloads, saved as Parquet."
+          gh release upload wa-data states/wa/*.parquet --clobber
