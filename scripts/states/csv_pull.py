@@ -22,6 +22,13 @@ SOURCES = {
   # Indiana Election Division (same TRACER system as Colorado), one ZIP per year and type
   "in": [(f"{y}_{k}", f"https://campaignfinance.in.gov/PublicSite/Docs/BulkDataDownloads/{y}_{k}Data.csv.zip")
          for y in range(2000, 2027) for k in ("Contribution", "Expenditure")],
+  # Oklahoma Ethics Commission (Guardian) and Nebraska Accountability and Disclosure Commission: TRACER yearly extracts
+  "ok": [(f"{y}_{k}", f"https://guardian.ok.gov/PublicSite/Docs/BulkDataDownloads/{y}_{k}.csv.zip")
+         for y in range(2015, 2027) for k in ("ContributionLoanExtract", "ExpenditureExtract")],
+  "ne": [(f"{y}_{k}", f"https://nadc-e.nebraska.gov/PublicSite/Docs/BulkDataDownloads/{y}_{k}.csv.zip")
+         for y in range(2021, 2027) for k in ("ContributionLoanExtract", "ExpenditureExtract")],
+  # Hawaii Campaign Spending Commission files on the state's open data portal (found by file name through the CKAN API)
+  "hi": [(n, "ckan:opendata.hawaii.gov:" + n) for n in ("ccscha", "ccschb", "ccschc", "ccschd", "ncscha", "ncschb1", "ncschb2", "ncschc")],
   "co": [(f"{y}_{k}", f"https://tracer.sos.colorado.gov/PublicSite/Docs/BulkDataDownloads/{y}_{k}Data.csv.zip")
          for y in range(2000, 2027) for k in ("Contribution", "Expenditure", "Loan")],
 }
@@ -81,7 +88,22 @@ def mnpage(prefix):
             print(prefix, "->", q, m.group(1), flush=True); return MN_PAGE + q
     print(prefix, "not found on page", flush=True)
 
+_ckan = {}
+def ckan(host, fname):
+    import json
+    if host not in _ckan:
+        r = subprocess.run(["curl", "-sS", "--max-time", "60", "-A", UA, f"https://{host}/api/3/action/package_search?q=campaign&rows=200"], capture_output=True, text=True)
+        _ckan[host] = [res["url"] for p in json.loads(r.stdout)["result"]["results"] for res in p.get("resources", [])]
+    for u in _ckan[host]:
+        if u.split("/")[-1].lower() == fname + ".csv":
+            print(fname, "->", u, flush=True); return u
+    print(fname, "not found on", host, flush=True)
+
 for name, url in SOURCES[st]:
+    if url.startswith("ckan:"):
+        _, host, fname = url.split(":", 2)
+        url = ckan(host, fname)
+        if not url: ok = False; continue
     if url.startswith("mnpage:"):
         url = mnpage(url[7:])
         if not url: ok = False; continue
