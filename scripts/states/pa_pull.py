@@ -39,7 +39,11 @@ for y in range(2000, datetime.date.today().year + 1):
         if kind not in COLS: print(y, "unknown file", f, flush=True); continue
         first = open(f, encoding="latin-1").readline()
         has_header = first.upper().startswith("CAMPAIGNFINANCEID")
-        names = COLS[kind].split(",")
+        # Use the file's own header when it has one: older years leave out columns (Section, for example)
+        # that the current layout has, and imposing the current layout would shift every value after the gap.
+        names = [c.strip().strip('"') for c in first.strip().split(",")] if has_header else COLS[kind].split(",")
+        if has_header and len(names) != len(COLS[kind].split(",")):
+            print(y, kind, "header differs from the current layout:", names, flush=True)
         try:
             con.execute(f"""copy (select *, {y} AS file_year from read_csv('{f}', delim=',', quote='"', escape='"', header={str(has_header).lower()},
                   auto_detect=false, columns={{{', '.join(f"'{c}': 'VARCHAR'" for c in names)}}}, strict_mode=false, null_padding=true,
