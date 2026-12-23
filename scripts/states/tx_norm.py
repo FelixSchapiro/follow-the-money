@@ -10,7 +10,7 @@ TEC publishes contributors' city, state and ZIP but not their street address.
 TX = "states/tx"
 def txp(name):
     return f"read_parquet('{TX}/{name}.parquet')"
-con.execute(r"create or replace macro ymd(x) as coalesce(try_cast(try_strptime(trim(x), '%Y%m%d') as date), d(x))")
+con.execute(r"create or replace macro ymd(x) as sane(coalesce(try_cast(try_strptime(trim(x), '%Y%m%d') as date), d(x)))")
 FT = {"COH": "Candidate or officeholder", "JCOH": "Judicial candidate or officeholder", "GPAC": "General-purpose committee",
       "SPAC": "Specific-purpose committee", "MPAC": "Monthly-filing general-purpose committee", "PTYCORP": "Party committee",
       "SCC": "State party committee", "DCE": "Direct campaign expenditure filer", "CEC": "County executive committee",

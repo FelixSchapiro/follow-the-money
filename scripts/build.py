@@ -49,6 +49,7 @@ create or replace macro n(x) as try_cast(nullif(regexp_replace(trim(x), '[$,]', 
 create or replace macro b(x) as case when lower(trim(x)) in ('true','1','y','yes') then true
                                      when lower(trim(x)) in ('false','0','n','no') then false end;
 create or replace macro t(x) as nullif(trim(regexp_replace(x, '\s+', ' ', 'g')), '');
+create or replace macro sane(x) as case when year(x) between 1980 and year(current_date) + 1 then x end;
 create or replace macro key(s) as nullif(lower(regexp_replace(coalesce(s,''), '[^A-Za-z0-9]+', ' ', 'g')), ' ');
 """)
 

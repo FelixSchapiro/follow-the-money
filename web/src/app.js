@@ -292,7 +292,7 @@ async function committeePage(code, params) {
   const c = committeeMap.get(code);
   if (!c) return set(`<h1>Committee not found</h1><p class="muted">No committee with code ${esc(code)}.</p>`);
   const tab = params.get("tab") || "summary";
-  const tabs = [["summary", "Summary"], ["contributions", "Contributions"], ["spending", "Spending"], ["other", "Loans, debts and other"], ["reports", "Reports"], ["connections", "Connections"], ["registration", "Registration"]];
+  const tabs = [["summary", "Summary"], ["contributions", "Contributions"], ["spending", "Spending"], ["other", "Loans, debts and other"], ["reports", "Reports"], ...(ST.code === "va" ? [["connections", "Connections"], ["registration", "Registration"]] : [])];
   set(`<p class="small"><a href="#/committees">Committees</a></p>
     <h1>${esc(c.name)}</h1>
     <p class="sub">${esc(c.type || "")}${c.candidate ? ` · <span class="${partyClass(c.party)}">${esc(c.candidate)}</span>` : ""}${c.party ? ` · ${esc(c.party)}` : ""}${c.office ? ` · ${esc([c.office, c.district].filter(Boolean).join(", "))}` : ""} · Code ${esc(c.code)}${c.terminated ? ' · <span class="tag gray">final report filed</span>' : ""}</p>
@@ -483,7 +483,7 @@ async function personPage(kind, key) {
       ${table([{ h: "Date", f: (r) => date(r.d) }, { h: "Committee", f: (r) => clink(r.c) }, ...(isD ? [{ h: "Type", f: (r) => esc(SCHED[r.s] || r.s) }] : [{ h: "Purpose", f: (r) => esc(r.p || "") }]),
         { h: "Amount", n: 1, f: (r) => money(r.a, 2) + (r.l ? "" : ' <span class="tag gray">not counted</span>') }, { h: "", f: (r) => sbeLink({ report_id: r.r, sched: isD ? r.s : "D" }) }], items)}
       <div class="pager"><button class="ghost" id="dl">Download CSV</button></div></div>`);
-  if (isD) grp().donorBadges(key).then((h) => { if (h) document.querySelector("#app .grid.g2")?.insertAdjacentHTML("beforebegin", h); }).catch(() => {});
+  if (isD && ST.code === "va") grp().donorBadges(key).then((h) => { if (h) document.querySelector("#app .grid.g2")?.insertAdjacentHTML("beforebegin", h); }).catch(() => {});
   document.getElementById("dl").onclick = () => download(`${normKey(p.name).replace(/ /g, "-")}.csv`, items.map((x) => ({ date: toDate(x.d)?.toISOString().slice(0, 10), committee_code: x.c, committee: cname(x.c), amount: x.a, report_id: x.r, schedule: x.s, purpose: x.p, counted_in_totals: x.l })));
 }
 
