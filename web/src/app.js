@@ -16,6 +16,8 @@ const STATES = {
         source: "https://elections.il.gov/CampaignDisclosure/DownloadCampaignDisclosureData.aspx", sourceText: "the Board's disclosure data files, refreshed daily", link: () => null },
   tx: { code: "tx", abbr: "TX", name: "Texas", agency: "Texas Ethics Commission", since: "2000",
         source: "https://www.ethics.texas.gov/data-reports/campaign-finance/downloadable-database/", sourceText: "the Commission's full campaign finance database, refreshed nightly", link: () => null },
+  co: { code: "co", abbr: "CO", name: "Colorado", agency: "Colorado Secretary of State", since: "2000",
+        source: "https://tracer.sos.colorado.gov/PublicSite/DataDownload.aspx", sourceText: "TRACER bulk data files by year", link: () => null },
   pa: { code: "pa", abbr: "PA", name: "Pennsylvania", agency: "Pennsylvania Department of State", since: "2000",
         source: "https://www.pa.gov/agencies/dos/resources/voting-and-elections-resources/campaign-finance-data", sourceText: "the Department's yearly full exports of campaign finance reports", link: () => null },
 };

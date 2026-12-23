@@ -144,7 +144,8 @@ def office_label(o):
     return " ".join(words).replace("Commonwealth's", "Commonwealth's")
 offices = [r[0] for r in q("select distinct office from reports where office is not null")]
 con.execute("create or replace table office_map (office varchar, office_label varchar)")
-con.executemany("insert into office_map values (?, ?)", [(o, office_label(o)) for o in offices])
+if offices:
+    con.executemany("insert into office_map values (?, ?)", [(o, office_label(o)) for o in offices])
 con.execute("""create or replace table reports as select r.* exclude (office), coalesce(m.office_label, r.office) office, r.office office_as_filed
   from reports r left join office_map m using (office)""")
 con.execute("""update reports set committee_type = regexp_replace(committee_type, 'Out Of State', 'Out of State')""")
