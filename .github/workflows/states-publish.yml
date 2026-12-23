@@ -3,7 +3,9 @@ name: Other states publish (Cloudflare Pages)
 # Off until the repo has the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (Felix adds them), and only runs when started by hand.
 on:
   workflow_dispatch:
-permissions: { contents: read }
+    inputs:
+      from_run: { description: "Reuse the state data built by this earlier run (pages-only update)", required: false, default: "" }
+permissions: { contents: read, actions: read }
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -15,7 +17,7 @@ jobs:
           if [ -n "$T" ] && [ -n "$A" ]; then echo "ready=yes" >> $GITHUB_OUTPUT; else echo "ready=no" >> $GITHUB_OUTPUT; echo "Cloudflare secrets not set; nothing to publish."; fi
   build:
     needs: check
-    if: needs.check.outputs.ready == 'yes'
+    if: needs.check.outputs.ready == 'yes' && inputs.from_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy: { fail-fast: false, matrix: { state: [il, pa, tx, wa, co, ca, mn, in, ok, ne, hi, nm] }, max-parallel: 3 }
@@ -40,7 +42,12 @@ jobs:
         with: { node-version: "22" }
       - run: npm ci && npm run build:web
       - uses: actions/download-artifact@v4
-        with: { pattern: "state-*", path: out, merge-multiple: true }
+        with:
+          pattern: "state-*"
+          path: out
+          merge-multiple: true
+          run-id: "${{ inputs.from_run || github.run_id }}"
+          github-token: "${{ github.token }}"
       - name: Put the pages beside each state's data
         run: |
           mkdir -p pub
