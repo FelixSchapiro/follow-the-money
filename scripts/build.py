@@ -59,7 +59,7 @@ def show(label, sql):
     except Exception as e:
         print("DIAG", label, "error", e, flush=True)
 STATE = os.environ.get("FTM_STATE", "va").lower()
-HOME = {"va": "VA", "il": "IL", "pa": "PA", "tx": "TX", "wa": "WA", "co": "CO"}.get(STATE, STATE.upper())
+HOME = {"va": "VA", "il": "IL", "pa": "PA", "tx": "TX", "wa": "WA", "co": "CO", "ca": "CA", "mn": "MN"}.get(STATE, STATE.upper())
 modern = []
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "states", f"{STATE}_norm.py")).read())
 
