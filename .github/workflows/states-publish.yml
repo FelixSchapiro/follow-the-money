@@ -52,8 +52,7 @@ jobs:
         run: |
           mkdir -p pub
           for d in out/*/; do st=$(basename $d); mkdir -p pub/$st; cp -r $d/data pub/$st/; for f in site/*; do [ -f "$f" ] && cp "$f" pub/$st/; done; done
-          printf '<!doctype html><meta charset="utf-8"><title>Follow the Money: other states</title><h1>Follow the Money</h1><p>Personal project, not official.</p><ul>%s</ul>' \
-            "$(for d in pub/*/; do st=$(basename $d); echo "<li><a href=\"$st/\">$(echo $st | tr a-z A-Z)</a></li>"; done)" > pub/index.html
+          python3 scripts/states_index.py pub
           echo "files: $(find pub -type f | wc -l)"; du -sh pub
       - name: Publish
         env: { CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}", CLOUDFLARE_ACCOUNT_ID: "${{ secrets.CLOUDFLARE_ACCOUNT_ID }}" }
