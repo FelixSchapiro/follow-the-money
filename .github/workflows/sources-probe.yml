@@ -1,0 +1,33 @@
+name: Sources probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: eVA on data.virginia.gov
+        run: |
+          UA="va-follow-the-money/1.0 (personal open-data project)"
+          curl -sSL -A "$UA" "https://data.virginia.gov/api/3/action/package_search?q=eva%20procurement&rows=40" -o p.json -w "%{http_code}\n"
+          python3 - <<'PY'
+          import json
+          d=json.load(open('p.json'))
+          for p in d['result']['results']:
+              for r in p.get('resources',[]):
+                  print(p['name'],'|',r.get('format'),'|',r.get('size'),'|',r.get('url'))
+          PY
+      - name: First lines of newest eVA file
+        run: |
+          UA="va-follow-the-money/1.0 (personal open-data project)"
+          U=$(python3 -c "
+          import json
+          d=json.load(open('p.json'))
+          rs=[(p['name'],r['url']) for p in d['result']['results'] for r in p.get('resources',[]) if (r.get('format') or '').upper()=='CSV']
+          rs.sort(); print(rs[-1][1] if rs else '')")
+          echo "$U"; curl -sSL -A "$UA" -r 0-3000 "$U" | head -6
+      - name: Ethics search site
+        run: |
+          UA="va-follow-the-money/1.0 (personal open-data project)"
+          curl -sSL -A "$UA" http://ethicssearch.dls.virginia.gov/ -o e.html -w "%{http_code} %{size_download}\n"
+          grep -oiE '(action|href|src)="[^"]*"' e.html | sort -u | head -40
+          grep -oiE "(url|ajax|fetch|api)[^;]{0,120}" e.html | head -20
+          curl -sSL -A "$UA" https://ethics.dls.virginia.gov/public-information.asp | grep -oiE 'href="[^"]*"' | sort -u | head -40
