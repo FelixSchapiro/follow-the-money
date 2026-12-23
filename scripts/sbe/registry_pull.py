@@ -15,7 +15,7 @@ UA = "va-follow-the-money/1.0 (personal open-data project)"
 LIST = "https://cfreports.elections.virginia.gov/?page={}"
 PDF = "https://cf.elections.virginia.gov/Printable/StatementOfOrganization/{}/pdf/cfreports"
 OUT = "registry.jsonl.gz"
-BUDGET = float(os.environ.get("BUDGET_MINUTES", "300")) * 60
+BUDGET = float(os.environ.get("BUDGET_MINUTES", "300")) * 60   # for statements, after the list
 REFRESH_DAYS = float(os.environ.get("REFRESH_DAYS", "7"))
 PAUSE = float(os.environ.get("PAUSE", "0.6"))
 t0 = time.time()
@@ -78,8 +78,9 @@ def age(r):
 todo = sorted((r for r in recs.values() if r["guid"] in listed and age(r) > REFRESH_DAYS * 86400), key=age, reverse=True)
 print("statements to fetch", len(todo), flush=True)
 done = fails = 0
+t1 = time.time()
 for r in todo:
-    if time.time() - t0 > BUDGET:
+    if time.time() - t1 > BUDGET:
         break
     pdf = get(PDF.format(r["guid"]), binary=True)
     if pdf is None or not pdf.startswith(b"%PDF"):

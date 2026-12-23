@@ -4,14 +4,14 @@ on:
     - cron: "23 7 * * 0"
   workflow_dispatch:
     inputs:
-      minutes: { description: "Minutes to spend fetching statements", default: "320" }
+      minutes: { description: "Minutes to spend fetching statements", default: "300" }
 permissions:
   contents: write
 concurrency: { group: sbe-registry, cancel-in-progress: false }
 jobs:
   pull:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 360
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +21,7 @@ jobs:
           gh release view sbe-registry >/dev/null 2>&1 || gh release create sbe-registry --title "SBE registrations (data)" --notes "Statements of Organization text, refreshed weekly. Data, not a software release."
           gh release download sbe-registry -p registry.jsonl.gz || true
       - name: Pull
-        env: { BUDGET_MINUTES: "${{ inputs.minutes || '320' }}" }
+        env: { BUDGET_MINUTES: "${{ inputs.minutes || '300' }}" }
         run: python3 scripts/sbe/registry_pull.py
       - name: Save
         if: always()
