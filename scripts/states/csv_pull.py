@@ -19,6 +19,9 @@ SOURCES = {
   "mn": [("contributions", "mnpage:All - Itemized Contributions Received"),
          ("expenditures", "mnpage:All - Itemized General Expenditures and Contributions Made"),
          ("independent", "mnpage:All - Itemized Independent Expenditures")],
+  # Indiana Election Division (same TRACER system as Colorado), one ZIP per year and type
+  "in": [(f"{y}_{k}", f"https://campaignfinance.in.gov/PublicSite/Docs/BulkDataDownloads/{y}_{k}Data.csv.zip")
+         for y in range(2000, 2027) for k in ("Contribution", "Expenditure")],
   "co": [(f"{y}_{k}", f"https://tracer.sos.colorado.gov/PublicSite/Docs/BulkDataDownloads/{y}_{k}Data.csv.zip")
          for y in range(2000, 2027) for k in ("Contribution", "Expenditure", "Loan")],
 }
