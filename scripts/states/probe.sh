@@ -14,7 +14,6 @@ for js in re.findall(r'(?:src|href)="([^"]+\.js[^"]*)"', h):
         for m in list(re.finditer(re.escape(p), s))[:3]:
             print("--", js[-40:], p, ":", s[max(0, m.start() - 500): m.end() + 600].replace("\n", " "))
 PY
-echo "=== NM partial"; curl -sSL -A "$UA" --max-time 45 https://login.cfis.sos.state.nm.us/modules/partials/public/dataDownload.html | sed 's/<[^>]*>/ /g' | tr -s ' \n' | head -c 2500; echo
-echo "=== NM js"; timeout 300 python3 /tmp/ctx.py https://login.cfis.sos.state.nm.us GetCSVDownloadReport
-echo "=== VT js"; timeout 300 python3 /tmp/ctx.py https://campaignfinance.vermont.gov GetExportPublicDownloadData PublicDownLoadDataSearch
+echo "=== NM js"; timeout 300 python3 /tmp/ctx.py https://login.cfis.sos.state.nm.us "DataDownload/" "baseUrl ="
+echo "=== VT js"; timeout 300 python3 /tmp/ctx.py https://campaignfinance.vermont.gov "GetExportPublicDownloadData)" "GetExportPublicDownloadData," "apiUrl:" "baseUrl:"
 true
