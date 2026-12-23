@@ -17,7 +17,7 @@ con = duckdb.connect(); ok = True
 for it in items:
     low = {k.lower(): v for k, v in it.items()}
     year = low.get("electionyear") or low.get("year"); tt = low.get("transactiontype") or low.get("transactiontypeid")
-    name = low.get("reportname") or low.get("filename") or f"{year}_{tt}"
+    name = low.get("nameoffile") or low.get("reportname") or low.get("filename") or f"{year}_{tt}"
     url = API + "DataDownload/GetCSVDownloadReport?" + urllib.parse.urlencode({"year": year, "transactionType": tt, "reportFormat": "csv", "fileName": name})
     tag = f"{year}_{str(tt).lower().replace(' ', '')}"
     src = f"{d}/{tag}.csv"
