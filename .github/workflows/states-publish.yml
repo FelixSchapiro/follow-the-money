@@ -18,7 +18,7 @@ jobs:
     if: needs.check.outputs.ready == 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    strategy: { matrix: { state: [il, pa, tx, wa, co, ca, mn, in, ok, ne, hi, nm] }, max-parallel: 3 }
+    strategy: { fail-fast: false, matrix: { state: [il, pa, tx, wa, co, ca, mn, in, ok, ne, hi, nm] }, max-parallel: 3 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -31,7 +31,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: "state-${{ matrix.state }}", path: out, retention-days: 2 }
   publish:
-    needs: build
+    needs: [check, build]
+    if: ${{ !cancelled() && needs.check.outputs.ready == 'yes' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

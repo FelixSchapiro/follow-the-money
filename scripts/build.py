@@ -297,13 +297,19 @@ def split_sorted(fn, prefix):
     if os.path.getsize(path) <= MAX_FILE_BYTES:
         return [fn]
     k = int(os.path.getsize(path) // MAX_FILE_BYTES) + 1
-    out = []
-    for i in range(k):
-        name = f"{prefix}_{i+1}.parquet"
-        con.execute(f"""copy (select * exclude (grp) from (select *, ntile({k}) over (order by name_key, zip5) grp
-           from read_parquet('{path}')) where grp = {i+1} order by name_key, zip5)
-           to '{PQ}/{name}' (format parquet, compression zstd, row_group_size 20000)""")
-        out.append(name)
+    while True:
+        out = []
+        for i in range(k):
+            name = f"{prefix}_{i+1}.parquet"
+            con.execute(f"""copy (select * exclude (grp) from (select *, ntile({k}) over (order by name_key, zip5) grp
+               from read_parquet('{path}')) where grp = {i+1} order by name_key, zip5)
+               to '{PQ}/{name}' (format parquet, compression zstd, row_group_size 20000)""")
+            out.append(name)
+        if all(os.path.getsize(f"{PQ}/{o}") <= MAX_FILE_BYTES for o in out):
+            break
+        for o in out:
+            os.remove(f"{PQ}/{o}")
+        k += 1   # parts compress unevenly, so add one and try again
     os.remove(path)
     return out
 donor_files = split_sorted("donors.parquet", "donors")
