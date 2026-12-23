@@ -4,30 +4,16 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: eVA on data.virginia.gov
+      - name: eVA columns
         run: |
           UA="va-follow-the-money/1.0 (personal open-data project)"
-          curl -sSL -A "$UA" "https://data.virginia.gov/api/3/action/package_search?q=eva%20procurement&rows=40" -o p.json -w "%{http_code}\n"
-          python3 - <<'PY'
-          import json
-          d=json.load(open('p.json'))
-          for p in d['result']['results']:
-              for r in p.get('resources',[]):
-                  print(p['name'],'|',r.get('format'),'|',r.get('size'),'|',r.get('url'))
-          PY
-      - name: First lines of newest eVA file
+          curl -sSL -A "$UA" https://data.virginia.gov/dataset/e6f7f6ba-23a1-4423-93cd-31697b89a26f/resource/1d583542-7563-465c-ac50-39fbe81ca739/download/25a59527-f14a-475d-b8da-af0155015887-data-dictionary.csv | head -40
+          curl -sSL -A "$UA" -r 0-2500 https://data.virginia.gov/dataset/e6f7f6ba-23a1-4423-93cd-31697b89a26f/resource/76f6831d-fac7-4c1f-8313-cc7ff238ddca/download/eva_procurement_data_2026.csv | head -4
+          for u in https://data.virginia.gov/dataset/0663b397-972c-42be-8e41-cd31dfe4d41c/resource/93303f6f-9057-4822-846b-a73e81050ebb/download/rows.csv https://data.virginia.gov/dataset/0651309a-54f9-4a05-b132-999d4b438201/resource/4f72e337-db1a-4dfc-b4b9-1096a56cc7b2/download/rows.csv; do curl -sSIL -A "$UA" "$u" | grep -iE "^HTTP|content-length|content-type" ; curl -sSL -A "$UA" -r 0-600 "$u" | head -2; done
+      - name: Ethics search (https)
         run: |
           UA="va-follow-the-money/1.0 (personal open-data project)"
-          U=$(python3 -c "
-          import json
-          d=json.load(open('p.json'))
-          rs=[(p['name'],r['url']) for p in d['result']['results'] for r in p.get('resources',[]) if (r.get('format') or '').upper()=='CSV']
-          rs.sort(); print(rs[-1][1] if rs else '')")
-          echo "$U"; curl -sSL -A "$UA" -r 0-3000 "$U" | head -6
-      - name: Ethics search site
-        run: |
-          UA="va-follow-the-money/1.0 (personal open-data project)"
-          curl -sSL -A "$UA" http://ethicssearch.dls.virginia.gov/ -o e.html -w "%{http_code} %{size_download}\n"
+          curl -sSL -A "$UA" https://ethicssearch.dls.virginia.gov/ -o e.html -w "%{http_code} %{size_download}\n"
           grep -oiE '(action|href|src)="[^"]*"' e.html | sort -u | head -40
-          grep -oiE "(url|ajax|fetch|api)[^;]{0,120}" e.html | head -20
-          curl -sSL -A "$UA" https://ethics.dls.virginia.gov/public-information.asp | grep -oiE 'href="[^"]*"' | sort -u | head -40
+          grep -oiE "(\\$\\.(ajax|get|post)|url:|fetch\\()[^;]{0,160}" e.html | head -20
+          grep -oiE '<(form|select|input)[^>]*>' e.html | head -30
