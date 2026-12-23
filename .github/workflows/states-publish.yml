@@ -1,7 +1,8 @@
 name: Other states publish (Cloudflare Pages)
 # Builds every other state and publishes them together to a Cloudflare Pages project.
-# Off until the repo has the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (Felix adds them), and only runs when started by hand.
+# Needs the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. Rebuilds weekly; can also be started by hand.
 on:
+  schedule: [{ cron: "17 9 * * 6" }]   # weekly, Saturday morning, after the states' own pulls
   workflow_dispatch:
     inputs:
       from_run: { description: "Reuse the state data built by this earlier run (pages-only update)", required: false, default: "" }
