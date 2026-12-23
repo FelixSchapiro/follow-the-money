@@ -29,16 +29,21 @@ for y in range(2000, datetime.date.today().year + 1):
         print(y, "download failed", r.stdout, flush=True); continue
     d = f"states/pa/x{y}"; shutil.rmtree(d, ignore_errors=True)
     zipfile.ZipFile(z).extractall(d)
+    print(y, "files", [os.path.relpath(x, d) for x in glob.glob(f"{d}/**/*", recursive=True)], flush=True)
     for f in glob.glob(f"{d}/**/*.txt", recursive=True):
+        subprocess.run(f"iconv -f latin1 -t utf-8 '{f}' > '{f}.u' && mv '{f}.u' '{f}'", shell=True, check=True)
         kind = os.path.basename(f).split("_")[0].lower()
         if kind not in COLS: print(y, "unknown file", f, flush=True); continue
         first = open(f, encoding="latin-1").readline()
         has_header = first.upper().startswith("CAMPAIGNFINANCEID")
         names = COLS[kind].split(",")
-        con.execute(f"""copy (select *, {y} AS file_year from read_csv('{f}', delim=',', quote='"', escape='"', header={str(has_header).lower()},
-              columns={{{', '.join(f"'{c}': 'VARCHAR'" for c in names)}}}, strict_mode=false, null_padding=true,
-              ignore_errors=true, parallel=false, encoding='latin-1'))
-            to 'states/pa/{kind}_{y}.parquet' (format parquet, compression zstd)""")
+        try:
+            con.execute(f"""copy (select *, {y} AS file_year from read_csv('{f}', delim=',', quote='"', escape='"', header={str(has_header).lower()},
+                  auto_detect=false, columns={{{', '.join(f"'{c}': 'VARCHAR'" for c in names)}}}, strict_mode=false, null_padding=true,
+                  ignore_errors=true, parallel=false))
+                to 'states/pa/{kind}_{y}.parquet' (format parquet, compression zstd)""")
+        except Exception as e:
+            print(y, kind, "FAILED", str(e)[:300], flush=True); continue
         n = con.execute(f"select count(*) from 'states/pa/{kind}_{y}.parquet'").fetchone()[0]
         print(y, kind, "header" if has_header else "no header", n, "rows", flush=True)
     shutil.rmtree(d, ignore_errors=True); os.remove(z)

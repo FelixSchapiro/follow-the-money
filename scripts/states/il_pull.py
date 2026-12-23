@@ -15,9 +15,10 @@ for name in FILES:
                        capture_output=True, text=True)
     if r.stdout != "200" or not os.path.exists(raw) or os.path.getsize(raw) < 100:
         print(name, "download failed", r.stdout, r.stderr[-300:], flush=True); bad.append(name); continue
+    subprocess.run(f"iconv -f latin1 -t utf-8 '{raw}' > '{raw}.u' && mv '{raw}.u' '{raw}'", shell=True, check=True)
     # Files are tab-separated with a header row; some fields contain stray quotes, so turn quoting off.
     con.execute(f"""copy (select * from read_csv('{raw}', delim='\t', quote='', escape='', header=true, all_varchar=true,
-        strict_mode=false, null_padding=true, ignore_errors=true, parallel=false, encoding='latin-1'))
+        strict_mode=false, null_padding=true, ignore_errors=true, parallel=false))
         to 'states/il/{name}.parquet' (format parquet, compression zstd)""")
     n = con.execute(f"select count(*) from 'states/il/{name}.parquet'").fetchone()[0]
     cols = [c[0] for c in con.execute(f"describe select * from 'states/il/{name}.parquet'").fetchall()]
