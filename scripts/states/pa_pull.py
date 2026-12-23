@@ -1,7 +1,7 @@
 """Pennsylvania Department of State campaign finance full exports, one ZIP per year (2000 on).
 Each year's five files are saved as Parquet in states/pa/<kind>_<year>.parquet. Years already
 saved are skipped unless the source file changed (tracked by Last-Modified in states/pa/seen.txt)."""
-import datetime, glob, os, shutil, subprocess, sys, zipfile, duckdb
+import datetime, glob, os, re, shutil, subprocess, sys, zipfile, duckdb
 
 UA = "va-follow-the-money/1.0 (personal open-data project)"
 URL = "https://www.pa.gov/content/dam/copapwp-pagov/en/dos/resources/voting-and-elections/campaign-finance/campaign-finance-data/{}.zip"
@@ -13,6 +13,28 @@ COLS = {
  "receipt": "CampaignFinanceID,FILERID,EYEAR,SubmittedDate,CYCLE,RECNAME,ADDRESS1,ADDRESS2,CITY,STATE,ZIPCODE,RECDESC,RECDATE,RECAMT",
 }
 os.makedirs("states/pa", exist_ok=True)
+
+FIELD = re.compile(r'"(.*?)"(?=,|$)|([^,]*)(?=,|$)')
+def rewrite(path, ncols):
+    """The exports quote text fields but don't escape quotes inside them (Martin"s, 2.5" BUTTONS), which throws a
+    CSV reader off for the rest of the file. Read each line ourselves (a quoted field ends at a quote followed by a
+    comma or the line end) and write a standard CSV. Returns how many lines didn't have the expected field count."""
+    import csv
+    bad = 0
+    with open(path, encoding="utf-8", errors="replace", newline="") as src, open(path + ".csv", "w", newline="", encoding="utf-8") as dst:
+        w = csv.writer(dst)
+        for line in src:
+            line = line.rstrip("\r\n")
+            if not line: continue
+            out, pos = [], 0
+            while pos <= len(line):
+                m = FIELD.match(line, pos)
+                out.append(m.group(1) if m.group(1) is not None else m.group(2))
+                pos = m.end() + 1
+            if len(out) != ncols: bad += 1
+            w.writerow(out)
+    os.replace(path + ".csv", path)
+    return bad
 seen = dict(l.rstrip("\n").split("\t", 1) for l in open("states/pa/seen.txt")) if os.path.exists("states/pa/seen.txt") else {}
 con = duckdb.connect()
 changed = []
@@ -32,12 +54,11 @@ for y in range(2000, datetime.date.today().year + 1):
     print(y, "files", [os.path.relpath(x, d) for x in glob.glob(f"{d}/**/*", recursive=True)], flush=True)
     for f in glob.glob(f"{d}/**/*.txt", recursive=True):
         subprocess.run(f"iconv -f latin1 -t utf-8 '{f}' > '{f}.u' && mv '{f}.u' '{f}'", shell=True, check=True)
-        # Some names hold a bare double quote (Martin"s, 2.5" BUTTONS) that the files don't escape; it would
-        # swallow the rest of the file into one field. A quote with no comma on either side becomes an apostrophe.
-        subprocess.run(["perl", "-pi", "-e", r"""s/(?<=[^,\n])"(?=[^,\r\n])/'/g""", f], check=True)
         kind = os.path.basename(f).split("_")[0].lower()
         if kind not in COLS: print(y, "unknown file", f, flush=True); continue
-        first = open(f, encoding="latin-1").readline()
+        first = open(f, encoding="utf-8").readline()
+        bad = rewrite(f, len(COLS[kind].split(",")))
+        print(y, kind, "lines with an unexpected field count:", bad, flush=True)
         has_header = first.upper().startswith("CAMPAIGNFINANCEID")
         # Use the file's own header when it has one: older years leave out columns (Section, for example)
         # that the current layout has, and imposing the current layout would shift every value after the gap.
