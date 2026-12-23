@@ -10,7 +10,7 @@ for y in range(1990, datetime.date.today().year + 1):
     q = urllib.parse.quote(json.dumps({"global": {"years": {"from": y, "to": y}}, "contests": {"candidates": [], "offices": [], "divisions": []},
                                        "voterStats": False, "stages": [], "specialElectionsOnly": False}, separators=(",", ":")))
     out = f"elections/{y}.csv"
-    r = subprocess.run(["curl", "-sSL", "--retry", "3", "-A", UA, "-o", out, "-w", "%{http_code}", URL.format(q)], capture_output=True, text=True)
+    r = subprocess.run(["curl", "-sSL", "--retry", "3", "--max-time", "240", "-A", UA, "-o", out, "-w", "%{http_code}", URL.format(q)], capture_output=True, text=True)
     ok = r.stdout == "200" and os.path.getsize(out) > 0 and open(out).readline().startswith("contest_id")
     print(y, r.stdout, os.path.getsize(out) if os.path.exists(out) else 0, "ok" if ok else "skipped", flush=True)
     if ok: files.append(out)
