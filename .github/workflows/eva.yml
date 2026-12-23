@@ -3,6 +3,8 @@ on:
   schedule:
     - cron: "29 9 * * 2"
   workflow_dispatch:
+    inputs:
+      redo: { description: "Re-read every year", default: "" }
 permissions:
   contents: write
 concurrency: { group: eva, cancel-in-progress: false }
@@ -19,6 +21,6 @@ jobs:
       - name: Pull
         run: |
           gh release view eva-data >/dev/null 2>&1 || gh release create eva-data --title "Virginia state purchasing (data)" --notes "eVA purchase orders summed by vendor, agency and month, from the Virginia Open Data Portal. Data, not a software release."
-          python3 scripts/eva/pull.py $(gh release view eva-data --json assets --jq '.assets[].name')
+          REDO="${{ inputs.redo }}" python3 scripts/eva/pull.py $(gh release view eva-data --json assets --jq '.assets[].name')
       - name: Save
         run: ls eva/*.parquet >/dev/null 2>&1 && gh release upload eva-data eva/*.parquet --clobber || echo "nothing new"

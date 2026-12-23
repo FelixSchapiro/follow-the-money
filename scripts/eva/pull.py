@@ -28,25 +28,29 @@ con = duckdb.connect()
 con.execute("PRAGMA threads=4"); con.execute("SET preserve_insertion_order=false")
 for fy in sorted(years):
     out = f"orders_{fy}.parquet"
-    if out in have and fy not in newest:
+    if out in have and fy not in newest and not os.environ.get("REDO"):
         print(fy, "already saved", flush=True); continue
     print(fy, "downloading", years[fy], flush=True)
     subprocess.run(["curl", "-sSL", "--retry", "4", "-A", UA, "-o", "eva/raw.csv", years[fy]], check=True)
-    con.execute("create or replace table raw as select * from read_csv('eva/raw.csv', all_varchar=true, header=true, normalize_names=true, ignore_errors=true, strict_mode=false, null_padding=true, parallel=false)")
-    cols = {c[0] for c in con.execute("describe raw").fetchall()}
-    def col(*names):
-        for n in names:
-            if n in cols: return n
-        return "null"
-    vendor, entity, ent_code = col("vendor_name"), col("entity_description"), col("entity_code")
-    total, ordered = col("line_total"), col("ordered_date", "po_date", "order_date")
-    ptype, status = col("procurement_transaction_desc"), col("order_status")
+    con.execute("create or replace table raw as select * from read_csv('eva/raw.csv', all_varchar=true, header=true, ignore_errors=true, strict_mode=false, null_padding=true, parallel=false)")
+    cols = [c[0] for c in con.execute("describe raw").fetchall()]
+    # Columns are read by position: some years' headers are malformed, but the order matches SBE's data dictionary.
+    C = lambda i: '"' + cols[i].replace('"', '""') + '"' if i < len(cols) else "null"
+    order, total, change, ordered, ptype = C(5), C(10), C(11), C(21), C(30)
+    ent_code, entity, vendor, vcity, vstate, vzip = C(0), C(1), C(37), C(40), C(41), C(42)
+    num = lambda x: f"try_cast(replace(replace({x}, ',', ''), '$', '') as double)"
+    date = f"coalesce(try_strptime({ordered}, '%Y/%m/%d'), try_strptime(left({ordered}, 19), '%Y-%m-%d %H:%M:%S'), try_strptime(left({ordered}, 10), '%Y-%m-%d'), try_strptime({ordered}, '%m/%d/%Y'))"
+    # Each order version is its own row; Line Total Change is the net change from the version before,
+    # so summing it gives each line's final value without counting versions twice.
     con.execute(f"""copy (
-      select {fy}::int fiscal_year, trim({vendor}) vendor, trim({ent_code}) entity_code, trim({entity}) entity,
-        trim({ptype}) purchase_type, strftime(try_cast({ordered} as timestamp), '%Y-%m') "month",
-        round(sum(try_cast(replace({total}, ',', '') as double)), 2) amount, count(distinct {col("order_")}) orders, count(*) lines
-      from raw where coalesce(lower({status}), '') <> 'canceled' and {vendor} is not null
+      select {fy}::int fiscal_year, trim({vendor}) vendor, trim({vcity}) vendor_city, trim({vstate}) vendor_state,
+        left(regexp_replace(coalesce({vzip}, ''), '[^0-9]', '', 'g'), 5) vendor_zip5,
+        trim({ent_code}) entity_code, trim({entity}) entity, trim({ptype}) purchase_type, strftime({date}, '%Y-%m') "month",
+        round(sum(coalesce({num(change)}, 0)), 2) amount,
+        count(distinct regexp_replace({order}, '-V[0-9]+$', '')) orders, count(*) lines
+      from raw where nullif(trim({vendor}), '') is not null
       group by all) to 'eva/{out}' (format parquet, compression zstd)""")
-    n = con.execute(f"select count(*), round(sum(amount)) from 'eva/{out}'").fetchone()
-    print(fy, "rows", con.execute("select count(*) from raw").fetchone()[0], "-> summary rows", n[0], "total", n[1], flush=True)
+    n = con.execute(f"select count(*), round(sum(amount)), count(*) filter (where month is null) from 'eva/{out}'").fetchone()
+    print(fy, "rows", con.execute("select count(*) from raw").fetchone()[0], "-> summary rows", n[0], "total", n[1], "no date", n[2],
+          "| vendor col", cols[37] if len(cols) > 37 else None, flush=True)
     con.execute("drop table raw"); os.remove("eva/raw.csv")
