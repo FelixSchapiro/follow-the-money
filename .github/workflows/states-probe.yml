@@ -1,0 +1,11 @@
+name: States probe
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/states-probe.yml", "scripts/states/probe.sh"]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/states/probe.sh
