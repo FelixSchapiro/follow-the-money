@@ -1,0 +1,23 @@
+name: Election results
+on:
+  schedule:
+    - cron: "13 9 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: elections, cancel-in-progress: false }
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install duckdb
+      - run: python3 scripts/elections/pull.py
+      - name: Save
+        run: |
+          gh release view elections-data >/dev/null 2>&1 || gh release create elections-data --title "Virginia election results (data)" --notes "Statewide totals per contest from the Department of Elections' results site, refreshed weekly. Data, not a software release."
+          gh release upload elections-data elections/results.parquet --clobber
