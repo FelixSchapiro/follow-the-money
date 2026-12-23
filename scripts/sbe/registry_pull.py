@@ -30,6 +30,19 @@ def get(url, binary=False):
     print("failed", url, code, r.stderr[:200], flush=True)
     return None
 
+def redact(txt):
+    """Voter identification numbers are government ID numbers: never stored or republished."""
+    lines = txt.split("\n")
+    for i, ln in enumerate(lines):
+        if "Voter Identification" in ln or "Voter ID" in ln:
+            for j in range(i - 1, max(-1, i - 4), -1):
+                if lines[j].strip():
+                    lines[j] = re.sub(r"\b\d[\d -]{4,}\d\b", "[voter ID withheld]", lines[j])
+                    break
+            lines[i] = re.sub(r"\b\d{6,}\b", "[voter ID withheld]", lines[i])
+    txt = "\n".join(lines)
+    return re.sub(r"\b\d{3}-\d{2}-\d{4}\b", "[number withheld]", txt)
+
 def now():
     return datetime.datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
 
@@ -37,7 +50,10 @@ recs = {}
 if os.path.exists(OUT):
     with gzip.open(OUT, "rt") as fh:
         for line in fh:
-            r = json.loads(line); recs[r["guid"]] = r
+            r = json.loads(line)
+            if r.get("text"):
+                r["text"] = redact(r["text"])
+            recs[r["guid"]] = r
 print("known statements", len(recs), flush=True)
 
 # 1. committee list
@@ -86,7 +102,7 @@ for r in todo:
     if pdf is None or not pdf.startswith(b"%PDF"):
         fails += 1; r["fetch_error"] = now()
     else:
-        txt = subprocess.run(["pdftotext", "-layout", "-", "-"], input=pdf, capture_output=True).stdout.decode("utf-8", "replace")
+        txt = redact(subprocess.run(["pdftotext", "-layout", "-", "-"], input=pdf, capture_output=True).stdout.decode("utf-8", "replace"))
         r.update(text=txt, fetched=now(), pdf_bytes=len(pdf)); r.pop("fetch_error", None)
         done += 1
     if (done + fails) % 250 == 0:
