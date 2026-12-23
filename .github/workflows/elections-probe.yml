@@ -8,9 +8,9 @@ jobs:
           UA="va-follow-the-money/1.0 (personal open-data project)"
           for y in 2025 2012 1999; do
             Q=$(python3 -c "import json,urllib.parse;print(urllib.parse.quote(json.dumps({'global':{'years':{'from':$y,'to':$y}},'contests':{'candidates':[],'offices':[],'divisions':[]},'voterStats':False,'stages':[],'specialElectionsOnly':False},separators=(',',':'))))")
-            echo "=== $y"; curl -sS -A "$UA" -o e.csv -w "%{http_code} %{size_download}\n" "https://va2.elstats.civera.com/api/download_search.csv?search=$Q&division_type=grand_total"
+            echo "=== $y"; curl -sSL -A "$UA" -o e.csv -w "%{http_code} %{size_download}\n" "https://va2.elstats.civera.com/api/download_search.csv?search=$Q&division_type=grand_total"
             head -c 1200 e.csv; echo; wc -l e.csv
           done
-          echo "=== by locality 2025"; curl -sS -A "$UA" -o l.csv -w "%{http_code} %{size_download}\n" "https://va2.elstats.civera.com/api/download_search.csv?search=$Q&division_type=county"; head -c 600 l.csv; echo; wc -l l.csv
+          echo "=== by locality 2025"; curl -sSL -A "$UA" -o l.csv -w "%{http_code} %{size_download}\n" "https://va2.elstats.civera.com/api/download_search.csv?search=$Q&division_type=county"; head -c 600 l.csv; echo; wc -l l.csv
           echo "=== winners"; curl -sS -A "$UA" -o w.csv -w "%{http_code} %{size_download}\n" https://apps.elections.virginia.gov/SBE_CSV/ELECTIONS/ELECTIONWINNERS/AllTimeTopVoteGetters.csv; head -5 w.csv; wc -l w.csv
           curl -sS -A "$UA" https://apps.elections.virginia.gov/SBE_CSV/ELECTIONS/ | grep -o 'href="[^"]*"' | head -30
