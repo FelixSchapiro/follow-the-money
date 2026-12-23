@@ -94,6 +94,8 @@ def build_links(con, q, log, PQ, OUT, max_bytes):
     select code, 'officer', key(k) || '|' || coalesce(zip5, ''), any_value(name || ' (' || case role when 'officers' then 'officer' when 'custodian' then 'custodian of the books' else role end || ')')
       from reg_people where role in ('treasurer', 'custodian', 'officers') and k like '% %' group by all
     """)
+    # Placeholders some states print in place of a withheld address are not a shared contact.
+    con.execute(r"delete from contact where regexp_matches(lower(coalesce(label, '') || ' ' || coalesce(v, '')), 'redact|withheld|not disclosed|confidential|^0+$|\b0{5}\b')")
     con.execute("create or replace table contact_stats as select t, v, count(distinct c) cs from contact group by 1, 2")
     con.execute(f"""
     create or replace table share_contact as
