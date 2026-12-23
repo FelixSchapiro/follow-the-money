@@ -1,0 +1,23 @@
+name: Other states probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="va-follow-the-money/1.0 (personal open-data project)"
+          size() { curl -sIL -A "$UA" --max-time 60 "$1" | grep -iE "^(HTTP|content-length|last-modified|content-type)" | tr -d '\r' | tail -4 | paste -sd' '; }
+          echo "PA 2024: $(size https://www.pa.gov/content/dam/copapwp-pagov/en/dos/resources/voting-and-elections/campaign-finance/campaign-finance-data/2024.zip)"
+          echo "PA 2000: $(size https://www.pa.gov/content/dam/copapwp-pagov/en/dos/resources/voting-and-elections/campaign-finance/campaign-finance-data/2000.zip)"
+          echo "TX: $(size https://ethics.state.tx.us/data/search/cf/TEC_CF_CSV.zip)"
+          echo "IL Receipts: $(size https://elections.il.gov/campaigndisclosuredatafiles/Receipts.zip)"
+          echo "IL Receipts txt: $(size https://elections.il.gov/campaigndisclosuredatafiles/Receipts.txt)"
+          echo "WA contribs count:"; curl -s --max-time 60 -A "$UA" "https://data.wa.gov/resource/kv7h-kjye.json?\$select=count(*)"; echo
+          echo "CO: $(size https://tracer.sos.colorado.gov/PublicSite/Docs/BulkDataDownloads/2024_ContributionData.csv.zip)"
+          curl -sL -A "$UA" --max-time 60 https://www.pa.gov/content/dam/copapwp-pagov/en/dos/resources/voting-and-elections/campaign-finance/campaign-finance-data/readme-cf-data.txt | head -c 6000
+          echo; echo ---- PA 2024 contents
+          curl -sL -A "$UA" --max-time 300 -o pa.zip https://www.pa.gov/content/dam/copapwp-pagov/en/dos/resources/voting-and-elections/campaign-finance/campaign-finance-data/2024.zip && unzip -l pa.zip && unzip -o -q pa.zip -d pa && for f in pa/*; do echo "== $f"; head -c 600 "$f"; echo; done
+      - run: |
+          curl -sIL --max-time 60 https://felixschapiro.com/follow-the-money/ | head -3
+          gh api repos/FelixSchapiro/follow-the-money --jq .size
+        env: { GH_TOKEN: "${{ github.token }}" }
