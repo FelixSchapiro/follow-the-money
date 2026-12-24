@@ -13,8 +13,10 @@ def list_files():
                 out[a.inner_text().strip()] = "https://mi-boe.entellitrak.com/etk-mi-boe-prod/" + a.get_attribute("href")
         grab()
         total = int(_re.search(r"(\d+) matching record", pg.inner_text("body")).group(1))
-        for i in range(2, math.ceil(total / 10) + 1):
-            pg.get_by_role("link", name=str(i), exact=True).click(); pg.wait_for_timeout(1200); grab()
+        for i in range(math.ceil(total / 10) + 2):
+            pg.evaluate("""() => { const a = [...document.querySelectorAll('a')].find(x => x.textContent.trim().startsWith('Next')); if (a) a.click(); }""")
+            pg.wait_for_timeout(1500); grab()
+            if len(out) >= total: break
         print(f"listed {len(out)} of {total}", file=sys.stderr)
         b.close()
     return out
