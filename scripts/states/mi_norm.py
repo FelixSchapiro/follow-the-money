@@ -3,8 +3,10 @@ into the shared tables reports, g, h, tx_modern and tx_legacy. Run by build.py w
 
 Every row carries the campaign statement it was filed on (doc_seq_no, its type and year) and the committee (cfr_com_id).
 Statements are rebuilt from those. When a committee files the same statement type for the same year more than once
-(an amendment), the newest one counts in totals and the older ones are kept as replaced. Late contribution reports
-repeat gifts that appear again on the next regular statement, so they are marked as 24-hour reports.
+(an amendment), the later filing holds only the records it adds or corrects (checked against the 2022 files: 838 of 856
+amendments shared under a fifth of their records with the earlier filing), so every filing counts and later ones are
+labeled as amendments. Late contribution reports repeat gifts that appear again on the next regular statement, so they
+are marked as 24-hour reports.
 """
 MI = "states/mi"
 def mip(kind):
@@ -41,18 +43,18 @@ select doc, any_value(code) code, any_value(yr) yr, any_value(dtype) dtype,
   regexp_replace(lower(coalesce(any_value(dtype), '')), '\s*\(?amend(ment|ed)?\)?\s*', ' ', 'g') base,
   coalesce(try_cast(regexp_replace(doc, '[^0-9]', '', 'g') as bigint), 0) seq
 from mi_tx where doc is not null group by doc""")
-con.execute("""create or replace table mi_docs as select *, case when late then 0
-  when row_number() over (partition by code, yr, trim(base) order by seq desc) = 1 then 0 else -1 end amend_rank from mi_docs""")
+con.execute("""create or replace table mi_docs as select *, 0 amend_rank, not late and
+  row_number() over (partition by code, yr, trim(base) order by seq) > 1 later from mi_docs""")
 con.execute(r"""
 create or replace table reports as
 select hash('mi|' || d.doc) % 9000000000000000 report_id,
-  case when any_value(d.late) then d.doc else concat_ws('|', d.code, any_value(d.yr), trim(any_value(d.base))) end report_uid, 'modern' era, null::varchar folder,
+  d.doc report_uid, 'modern' era, null::varchar folder,
   d.code committee_code, any_value(x.cname) committee_name, any_value(x.ctype) committee_type, nullif(any_value(x.cand), '') candidate_name,
   any_value(t(x.party)) party, any_value(t(x.office)) office, any_value(t(x.district)) district,
   null::boolean is_statewide, null::boolean is_general_assembly, null::boolean is_local, null::varchar fec_number,
   try_cast(any_value(d.yr) as int) report_year,
-  coalesce(t(any_value(d.dtype)), 'Statement') || case when any_value(d.late) then ' (24-hour report)' when any_value(d.amend_rank) < 0 then ' (replaced by a later filing)' else '' end filing_type,
-  any_value(d.amend_rank) < 0 is_amendment, any_value(d.amend_rank) amendment_count, false is_final, null::boolean no_activity,
+  coalesce(t(any_value(d.dtype)), 'Statement') || case when any_value(d.late) then ' (24-hour report)' when any_value(d.later) then ' (amendment)' else '' end filing_type,
+  any_value(d.later) is_amendment, any_value(d.amend_rank) amendment_count, false is_final, null::boolean no_activity,
   min(mdate(x.dt)) start_date, max(mdate(x.dt)) end_date, null::date due_date, null::date filing_date,
   null::timestamp submitted, null::varchar election_cycle,
   null::date cycle_start, null::date cycle_end, null::date referendum_date, null::double balance_last_period,
