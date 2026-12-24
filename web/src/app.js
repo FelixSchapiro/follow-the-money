@@ -36,10 +36,12 @@ const STATES = {
         source: "https://login.cfis.sos.state.nm.us/#/dataDownload", sourceText: "the Campaign Finance Information System's data download (its current system starts in 2020)", link: () => null },
   mi: { code: "mi", abbr: "MI", name: "Michigan", agency: "Michigan Department of State", since: "1998",
         source: "https://mi-boe.entellitrak.com/etk-mi-boe-prod/page.request.do?page=gov.mi.boe.component.cfrexport.page.cfrexportdownload", sourceText: "the Department's yearly CFR export files of contributions, expenditures and other receipts, grouped by campaign statement", link: () => null },
+  ga: { code: "ga", abbr: "GA", name: "Georgia", agency: "Georgia State Ethics Commission", since: "2025",
+        source: "https://peachfile.ethics.ga.gov/public/cf/downloads", sourceText: "the Commission's PeachFile bulk downloads (its current system starts in 2025), grouped by committee and report", link: () => null },
   mn: { code: "mn", abbr: "MN", name: "Minnesota", agency: "Minnesota Campaign Finance Board", since: "2015",
         source: "https://cfb.mn.gov/reports-and-data/self-help/data-downloads/campaign-finance/", sourceText: "the Board's downloads of itemized contributions and spending over $200, grouped by committee and year", link: () => null },
 };
-const ST = STATES[(location.pathname.match(/\/(il|pa|tx|wa|co|ca|mn|in|ok|ne|hi|nm|mi)\//) || [])[1] || "va"];
+const ST = STATES[(location.pathname.match(/\/(il|pa|tx|wa|co|ca|mn|in|ok|ne|hi|nm|mi|ga)\//) || [])[1] || "va"];
 if (ST.code !== "va") {
   document.title = `Follow the Money: ${ST.name} campaign finance`;
   document.querySelector(".brand small").textContent = ST.name;

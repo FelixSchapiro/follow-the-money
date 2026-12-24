@@ -1,7 +1,7 @@
 """Write pub/index.html: a list of the published states with their record counts."""
 import json, os, re, sys, html
 NAMES = {"ca": "California", "co": "Colorado", "hi": "Hawaii", "il": "Illinois", "in": "Indiana", "mn": "Minnesota",
-         "ne": "Nebraska", "nm": "New Mexico", "ok": "Oklahoma", "pa": "Pennsylvania", "tx": "Texas", "wa": "Washington", "mi": "Michigan", "nc": "North Carolina"}
+         "ne": "Nebraska", "nm": "New Mexico", "ok": "Oklahoma", "pa": "Pennsylvania", "tx": "Texas", "wa": "Washington", "mi": "Michigan", "nc": "North Carolina", "ga": "Georgia"}
 pub = sys.argv[1]
 # The year each state's records really start, as the site itself says (a few stray older dates are typos in filings).
 SINCE = dict(re.findall(r'^\s+([a-z]{2}): \{[^\n]*?since: "(\d{4})"', open(os.path.join(os.path.dirname(__file__), "..", "web", "src", "app.js")).read(), re.M))
