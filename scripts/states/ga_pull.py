@@ -12,7 +12,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(); page = b.new_page(accept_downloads=True)
     page.goto(URL, wait_until="networkidle", timeout=120000)
     page.wait_for_selector("table tr td a", timeout=60000)
-    print("data as of:", re.sub(r"\s+", " ", page.inner_text("body"))[:0] or "", flush=True)
+    pass
     rows = page.locator("table tbody tr")
     for i in range(rows.count()):
         row = rows.nth(i); label = row.locator("td").first.inner_text().strip()
@@ -29,12 +29,35 @@ with sync_playwright() as p:
             page.wait_for_timeout(3000)
     b.close()
 
+# The files are Windows-1252 text with some unescaped quote marks and a few line breaks inside
+# unquoted fields. Each is repaired into clean UTF-8 CSV and saved as Parquet. Investment files
+# list account numbers, so they are not kept.
+import csv, io, duckdb
+ZIP = re.compile(r'(^|,)="([^"\n]*)"(?=,|\r?$)', re.M)
+INNER = re.compile(r'(?<=[^,\n\r"])"(?=[^,\n\r"])')
+START = re.compile(r'^\d+,')
+def fields(s): return next(csv.reader([s]), [])
+def repair(src, dst):
+    s = open(src, encoding="cp1252", errors="replace").read().lstrip("\ufeff").replace("\r\n", "\n")
+    s = INNER.sub('""', ZIP.sub(r"\1\2", s))
+    lines = s.split("\n"); head = fields(lines[0]); n = len(head); out = bad = 0
+    with open(dst, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f); w.writerow([h.strip() for h in head]); i = 1
+        while i < len(lines):
+            buf = lines[i]; i += 1
+            if not buf.strip(): continue
+            row = fields(buf)
+            while len(row) < n and i < len(lines) and not (START.match(lines[i]) and len(fields(lines[i])) >= n - 2):
+                buf += " " + lines[i]; i += 1; row = fields(buf)
+            if len(row) != n: bad += 1; row = (row + [""] * n)[:n]
+            w.writerow(row); out += 1
+    return out, bad
 for f in sorted(os.listdir(OUT)):
-    path = f"{OUT}/{f}"
-    if zipfile.is_zipfile(path):
-        with zipfile.ZipFile(path) as z:
-            print(f, "zip:", [(n.filename, n.file_size) for n in z.infolist()][:5])
-            with z.open(z.infolist()[0]) as fh: head = fh.read(1500)
-    else:
-        head = open(path, "rb").read(1500)
-    print(f, "head:", head[:1500].decode("utf-8", "replace").splitlines()[:3], flush=True)
+    kind, ext = os.path.splitext(f)
+    if kind.startswith("investments") or ext != ".csv": continue
+    fixed = f"/tmp/{kind}.csv"; rows, bad = repair(f"{OUT}/{f}", fixed)
+    duckdb.sql(f"""copy (select * from read_csv('{fixed}', all_varchar=true, delim=',', quote='"', escape='"', header=true))
+                   to 'states/ga/{kind}.parquet' (format parquet, compression zstd)""")
+    print(f"{kind}: {rows} rows, {bad} uneven", flush=True)
+for f in os.listdir(OUT):
+    if f.startswith("investments"): os.remove(f"{OUT}/{f}")

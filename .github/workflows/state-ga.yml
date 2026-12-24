@@ -18,4 +18,5 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release view ga-data >/dev/null 2>&1 || gh release create ga-data --title "Georgia data" --notes "Georgia PeachFile bulk downloads (State Ethics Commission)."
-          ls states/ga/raw/* >/dev/null 2>&1 && gh release upload ga-data states/ga/raw/* --clobber
+          ls states/ga/*.parquet >/dev/null 2>&1 && gh release upload ga-data states/ga/*.parquet --clobber
+          for a in $(gh release view ga-data --json assets --jq ".assets[].name" | grep -v parquet); do gh release delete-asset ga-data "$a" -y; done
