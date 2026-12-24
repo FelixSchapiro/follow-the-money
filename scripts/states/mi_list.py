@@ -7,14 +7,15 @@ def list_files():
     with sync_playwright() as p:
         b = p.chromium.launch(); pg = b.new_page()
         pg.goto(URL, wait_until="networkidle", timeout=120000)
-        for _ in range(30):
+        import math, re as _re
+        def grab():
             for a in pg.locator("a[href*='cfrexportfile']").all():
                 out[a.inner_text().strip()] = "https://mi-boe.entellitrak.com/etk-mi-boe-prod/" + a.get_attribute("href")
-            nxt = pg.get_by_role("link", name="Next »")
-            before = len(out)
-            if not nxt.count(): break
-            nxt.click(); pg.wait_for_timeout(1500)
-            if len(out) == before and _ > 12: break
+        grab()
+        total = int(_re.search(r"(\d+) matching record", pg.inner_text("body")).group(1))
+        for i in range(2, math.ceil(total / 10) + 1):
+            pg.get_by_role("link", name=str(i), exact=True).click(); pg.wait_for_timeout(1200); grab()
+        print(f"listed {len(out)} of {total}", file=sys.stderr)
         b.close()
     return out
 if __name__ == "__main__":
