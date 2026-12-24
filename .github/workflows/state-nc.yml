@@ -1,0 +1,20 @@
+name: North Carolina data
+# No bulk download exists, so this saves North Carolina's record through the State Board's transaction
+# search export, week by week, gently. It runs every 6 hours until the history is saved, then keeps
+# recent months fresh.
+on:
+  schedule: [{ cron: "7 */6 * * *" }]
+  workflow_dispatch:
+concurrency: { group: state-nc, cancel-in-progress: false }
+permissions: { contents: write }
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q playwright && python -m playwright install --with-deps chromium >/dev/null
+      - env: { GH_TOKEN: "${{ github.token }}", NC_BUDGET_MINUTES: "320" }
+        run: python scripts/states/nc_pull.py
