@@ -12,7 +12,11 @@ def export(page, d1, d2, path):
     page.fill("input[name='Filter.EndDate']", d2.strftime("%m/%d/%Y"))
     page.get_by_role("button", name="Search", exact=True).click()
     page.wait_for_url("**/Results**", timeout=120000)
-    page.get_by_text("Loading Results").wait_for(state="hidden", timeout=600000)
+    try:
+        page.get_by_text("Loading Results").wait_for(state="hidden", timeout=int(os.environ.get("NC_WAIT_S", "240")) * 1000)
+    except Exception:
+        print("  results did not load; page says:", page.inner_text("main")[:400].replace("\n", " | "), flush=True)
+        raise
     btn = page.get_by_role("button", name="Export to .CSV")
     if not btn.count():
         open(path, "w").close(); return 0
@@ -34,7 +38,12 @@ def main():
             d2 = min(end, d + dt.timedelta(days=step - 1))
             path = os.path.join(out, f"nc_{d.isoformat()}_{d2.isoformat()}.csv")
             if not os.path.exists(path):
-                t = time.time(); n = export(page, d, d2, path)
+                t = time.time()
+                try:
+                    n = export(page, d, d2, path)
+                except Exception as e:
+                    print(f"{d} to {d2}: failed ({type(e).__name__}); stopping this run", flush=True)
+                    break
                 print(f"{d} to {d2}: {n} rows in {time.time()-t:.0f}s", flush=True)
                 time.sleep(5)   # be gentle with the State Board's server
             d = d2 + dt.timedelta(days=1)
