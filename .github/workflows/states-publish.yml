@@ -21,7 +21,7 @@ jobs:
     if: needs.check.outputs.ready == 'yes' && inputs.from_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    strategy: { fail-fast: false, matrix: { state: [il, pa, tx, wa, co, ca, mn, in, ok, ne, hi, nm] }, max-parallel: 3 }
+    strategy: { fail-fast: false, matrix: { state: [il, pa, tx, wa, co, ca, mn, in, ok, ne, hi, nm, mi, ga] }, max-parallel: 3 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
