@@ -19,7 +19,7 @@ select case when contribtype ilike '%kind%' then 'B' when contribtype ilike '%lo
   contributor_occupation occupation, contributor_employer employer, received_date dt, amount amt, aggregate agg,
   t(concat_ws(' — ', t(contribtype), t(extra_desc))) detail, concat_ws('-', contribution_id, cont_detail_id) rid
 from {mip('contribution')}
-union all by name
+union all
 select case when coalesce(contribtype, '') ilike '%kind%' or coalesce(receipttype, '') ilike '%goods/services%' then 'B'
             when coalesce(receipttype, '') ilike '%loan%' or coalesce(contribtype, '') ilike '%loan%' then 'E' else 'C' end sched,
   doc_seq_no, doc_stmnt_year, doc_type_desc, cfr_com_id, com_legal_name, com_type,
@@ -27,7 +27,7 @@ select case when coalesce(contribtype, '') ilike '%kind%' or coalesce(receipttyp
   payer_f_name, payer_l_name_or_org, payer_address, payer_city, payer_state, payer_zip, payer_occupation, payer_employer,
   received_date, amount, aggregate, t(concat_ws(' — ', t(receipttype), t(contribtype), t(extra_desc))), concat_ws('-', receipt_id, detail_id)
 from {mip('receipts')}
-union all by name
+union all
 select 'D', doc_seq_no, doc_stmnt_year, doc_type_desc, cfr_com_id, com_legal_name, com_type,
   null, can_political_party, can_office_sought, can_district_sought,
   payee_f_name, payee_l_name_or_org, payee_address, payee_city, payee_state, payee_zip, null, null,
