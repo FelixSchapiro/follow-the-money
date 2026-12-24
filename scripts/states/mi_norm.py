@@ -1,6 +1,10 @@
 """Michigan: read the MiTN CFR export (states/mi/<contribution|expenditure|receipts>_<year>.parquet, made by mi_pull.py)
 into the shared tables reports, g, h, tx_modern and tx_legacy. Run by build.py with exec().
 
+Expenditure rows with a detail number (type SUPP) itemize where part of an earlier payment went, such as the staff paid
+through a payroll firm or the media bought through a consultant. They are listed, but left out of spending totals,
+because the payment they break down is already counted.
+
 Every row carries the campaign statement it was filed on (doc_seq_no, its type and year) and the committee (cfr_com_id).
 Statements are rebuilt from those. When a committee files the same statement type for the same year more than once
 (an amendment), the later filing holds only the records it adds or corrects (checked against the 2022 files: 838 of 856
@@ -19,7 +23,7 @@ select case when contribtype ilike '%kind%' then 'B' when contribtype ilike '%lo
   t(concat_ws(' ', t(can_first_name), t(can_last_name))) cand, can_political_party party, can_office_sought office, can_district_sought district,
   contributor_f_name f, contributor_l_name_or_org l, contributor_address a1, contributor_city city, contributor_state st, contributor_zip zip,
   contributor_occupation occupation, contributor_employer employer, received_date dt, amount amt, aggregate agg,
-  t(concat_ws(' — ', t(contribtype), t(extra_desc))) detail, concat_ws('-', contribution_id, cont_detail_id) rid
+  t(concat_ws(' — ', t(contribtype), t(extra_desc))) detail, concat_ws('-', contribution_id, cont_detail_id) rid, false supp
 from {mip('contribution')}
 union all
 select case when coalesce(contribtype, '') ilike '%kind%' or coalesce(receipttype, '') ilike '%goods/services%' then 'B'
@@ -27,14 +31,15 @@ select case when coalesce(contribtype, '') ilike '%kind%' or coalesce(receipttyp
   doc_seq_no, doc_stmnt_year, doc_type_desc, cfr_com_id, com_legal_name, com_type,
   t(concat_ws(' ', t(can_first_name), t(can_last_name))), can_political_party, can_office_sought, can_district_sought,
   payer_f_name, payer_l_name_or_org, payer_address, payer_city, payer_state, payer_zip, payer_occupation, payer_employer,
-  received_date, amount, aggregate, t(concat_ws(' — ', t(receipttype), t(contribtype), t(extra_desc))), concat_ws('-', receipt_id, detail_id)
+  received_date, amount, aggregate, t(concat_ws(' — ', t(receipttype), t(contribtype), t(extra_desc))), concat_ws('-', receipt_id, detail_id), false
 from {mip('receipts')}
 union all
 select 'D', doc_seq_no, doc_stmnt_year, doc_type_desc, cfr_com_id, com_legal_name, com_type,
   null, can_political_party, can_office_sought, can_district_sought,
   payee_f_name, payee_l_name_or_org, payee_address, payee_city, payee_state, payee_zip, null, null,
-  exp_date, amount, null, t(concat_ws(' — ', t(expenditure_type), t(exp_desc), t(purpose), t(supp_opp), t(candidate), t(ballot_question))),
-  concat_ws('-', expense_id, detail_id)
+  exp_date, amount, null, t(concat_ws(' — ', case when expenditure_type = 'SUPP' then 'Itemized part of a payment listed separately (not added to totals)' else t(expenditure_type) end,
+    t(exp_desc), t(purpose), t(supp_opp), t(candidate), t(ballot_question))),
+  concat_ws('-', expense_id, detail_id), coalesce(detail_id, '0') <> '0'
 from {mip('expenditure')}
 """)
 con.execute(r"""create or replace table mi_docs as
@@ -85,8 +90,9 @@ select r.report_id, null::double a_count, s.a a_total, null::double b_count, s.b
   null::double unitemized_total, null::double unitemized_inkind_total, null::double contributions_count,
   coalesce(s.a, 0) + coalesce(s.b, 0) contributions_total, s.c other_receipts, s.dd expenditures, null::double inkind_and_expenditures,
   s.e loans_received, null::double loans_paid, null::double loan_balance
-from reports r left join (select report_id, sum(amount) filter (where sched='A') a, sum(amount) filter (where sched='B') b,
-  sum(amount) filter (where sched='C') c, sum(amount) filter (where sched='D') dd, sum(amount) filter (where sched='E') e from tx_modern group by 1) s using (report_id)""")
+from reports r left join (select hash('mi|' || doc) % 9000000000000000 report_id, sum(n(amt)) filter (where sched='A') a, sum(n(amt)) filter (where sched='B') b,
+  sum(n(amt)) filter (where sched='C') c, sum(n(amt)) filter (where sched='D' and not supp) dd, sum(n(amt)) filter (where sched='E') e
+  from mi_tx where doc is not null group by 1) s using (report_id)""")
 con.execute("""create or replace table h as select report_id, null::double beginning_balance, null::double h_contributions,
   null::double expendable_funds, null::double payments_made, null::double ending_balance_h, null::double unpaid_debts,
   null::double cycle_receipts, null::double cycle_disbursements, null::double ending_balance from reports""")
