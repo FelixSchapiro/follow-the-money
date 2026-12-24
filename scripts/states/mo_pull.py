@@ -12,7 +12,7 @@ only = sys.argv[1:]   # optional: limit to some years
 con = duckdb.connect(); failed = 0
 with sync_playwright() as p:
     b = p.chromium.launch(); page = b.new_page(accept_downloads=True)
-    page.goto(URL, wait_until="networkidle", timeout=120000)
+    page.goto(URL, wait_until="domcontentloaded", timeout=120000); page.wait_for_selector("select", timeout=60000)
     years = [o for o in page.locator("select").nth(1).locator("option").all_inner_texts() if o.strip().isdigit()]
     for yr in years:
         if only and yr not in only: continue
@@ -20,11 +20,11 @@ with sync_playwright() as p:
             path = f"/tmp/mo_{name}_{yr}.csv"
             for attempt in range(3):
                 try:
-                    page.goto(URL, wait_until="networkidle", timeout=120000)
+                    page.goto(URL, wait_until="domcontentloaded", timeout=120000); page.wait_for_selector("select", timeout=60000)
                     page.locator("select").nth(0).select_option(val)
-                    page.wait_for_load_state("networkidle")
+                    page.wait_for_load_state("load"); page.wait_for_timeout(1500)
                     page.locator("select").nth(1).select_option(yr)
-                    page.wait_for_load_state("networkidle")
+                    page.wait_for_load_state("load"); page.wait_for_timeout(1500)
                     with page.expect_download(timeout=900000) as dl:
                         page.get_by_role("button", name="Export to CSV").click()
                     dl.value.save_as(path); break
