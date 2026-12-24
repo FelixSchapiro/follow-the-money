@@ -1,0 +1,21 @@
+name: Georgia data
+on:
+  schedule: [{ cron: "37 10 * * 0" }]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q duckdb playwright && python -m playwright install --with-deps chromium >/dev/null
+      - run: python scripts/states/ga_pull.py
+      - name: Save
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view ga-data >/dev/null 2>&1 || gh release create ga-data --title "Georgia data" --notes "Georgia PeachFile bulk downloads (State Ethics Commission)."
+          ls states/ga/raw/* >/dev/null 2>&1 && gh release upload ga-data states/ga/raw/* --clobber
