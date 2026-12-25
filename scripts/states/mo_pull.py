@@ -1,7 +1,11 @@
 """Missouri Ethics Commission: save the campaign finance "Export to CSV" files (reports filed 2011 on), one file per
 report type and year, as states/mo/<type>_<year>.parquet. It fills in the Commission's own export form (a plain
 ASP.NET form) for each type and year in turn, slowly. Missouri law bars commercial use of these records; this project
-is non-commercial."""
+is non-commercial.
+
+Stopped Dec 24, 2026: after two files the Commission's site answered with a bot-protection page ("Pardon Our
+Interruption") and then refused every request, so the weekly workflow was removed. Not to be run again unless the
+Commission offers a download that allows it."""
 import html, os, re, sys, time, duckdb, requests
 URL = "https://mec.mo.gov/MEC/Campaign_Finance/CF_ContrCSV.aspx"
 OUT = "states/mo"; os.makedirs(OUT, exist_ok=True)

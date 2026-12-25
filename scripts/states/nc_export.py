@@ -15,7 +15,10 @@ def export(page, d1, d2, path):
     try:
         page.get_by_text("Loading Results").wait_for(state="hidden", timeout=int(os.environ.get("NC_WAIT_S", "240")) * 1000)
     except Exception:
-        print("  results did not load; page says:", page.inner_text("main")[:400].replace("\n", " | "), flush=True)
+        text = page.inner_text("body")[:400]
+        print("  results did not load; page says:", text.replace("\n", " | "), flush=True)
+        if any(w in text for w in ("Pardon Our Interruption", "Access Denied", "Forbidden", "verify you are human")):
+            raise SystemExit("The State Board's site is refusing automated requests; stopping and not retrying.")
         raise
     btn = page.get_by_role("button", name="Export to .CSV")
     if not btn.count():
