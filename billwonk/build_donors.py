@@ -82,6 +82,8 @@ def main():
             [c for ch, c in named if ch == m["chamber"] and active(c)],
             [c for ch, c in named if ch == "" and active(c)],                 # office left blank on the filing
             [c for ch, c in by_last.get(last(m["name"]), []) if ch in (m["chamber"], "") and active(c) and here(c)],  # nicknames
+            [c for ch, c in by_last.get(last(m["name"]), []) if ch in (m["chamber"], "") and active(c)
+             and words(m["name"])[0] in words(c["candidate"])],                # goes by a middle name ("Charles Andrew Rice")
             [c for ch, c in named if ch == m["chamber"] and here(c)],          # only an older committee, same seat
         ]
         same = next((t for t in tries if t), [])
