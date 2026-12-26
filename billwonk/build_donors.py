@@ -54,22 +54,37 @@ def main():
     meta = json.loads(get(FTM + "data/meta.json"))
     committees = json.loads(get(FTM + "data/committees.json"))
     def chamber(c):
-        o = (c.get("office") or "").lower()
-        return "S" if "senate" in o and "u.s" not in o and "united states" not in o else "H" if "delegate" in o else ""
-    cands, by_last = {}, {}
+        o = (c.get("office") or "").strip().lower()
+        if re.search(r"\bu\.\s?s\b|\bus (senate|house)|united states|congress", o):
+            return "X"
+        if re.search(r"senat", o) or o == "sd":
+            return "S"
+        if re.search(r"delegate|state house", o) or o in ("hd", "house"):
+            return "H"
+        return "" if o in ("", "0.00", "none", "n/a", "na") else "X"  # "" = office left blank; "X" = some other office
+    active = lambda c: (c.get("last_year") or 0) >= FIRST_YEAR
+    by_key, by_last = {}, {}
     for c in committees:
         if "candidate" not in (c.get("type") or "").lower() or not c.get("candidate"):
             continue
         ch = chamber(c)
-        if ch:
-            cands.setdefault((ch, key(c["candidate"])), []).append(c)
-            by_last.setdefault((ch, last(c["candidate"])), []).append(c)
+        if ch == "X":
+            continue
+        by_key.setdefault(key(c["candidate"]), []).append((ch, c))
+        by_last.setdefault(last(c["candidate"]), []).append((ch, c))
     matches = {}
     for m in leg["members"]:
-        opts = cands.get((m["chamber"], key(m["name"])), [])
-        same = [c for c in opts if district_of(c.get("district")) == str(m.get("district"))] or opts
-        if not same:  # nicknames ("Bill" for William): same last name in the same district
-            same = [c for c in by_last.get((m["chamber"], last(m["name"])), []) if district_of(c.get("district")) == str(m.get("district"))]
+        dist = str(m.get("district"))
+        here = lambda c: district_of(c.get("district")) == dist
+        named = by_key.get(key(m["name"]), [])
+        tries = [
+            [c for ch, c in named if ch == m["chamber"] and active(c) and here(c)],
+            [c for ch, c in named if ch == m["chamber"] and active(c)],
+            [c for ch, c in named if ch == "" and active(c)],                 # office left blank on the filing
+            [c for ch, c in by_last.get(last(m["name"]), []) if ch in (m["chamber"], "") and active(c) and here(c)],  # nicknames
+            [c for ch, c in named if ch == m["chamber"] and here(c)],          # only an older committee, same seat
+        ]
+        same = next((t for t in tries if t), [])
         if not same:
             near = [c for c in committees if last(m["name"]) and last(m["name"]) in words(c.get("candidate") or c.get("name"))][:6]
             print("donors: no committee for", m["id"], m["name"], m["chamber"], m.get("district"), "| near:",
