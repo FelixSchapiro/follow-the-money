@@ -1,0 +1,25 @@
+name: BillWonk donor files
+# Matches current Virginia legislators to their campaign committees and writes BillWonk's donor files
+# (donors.json, money.json) to the billwonk-data branch. Run by hand.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: billwonk-donors
+  cancel-in-progress: false
+jobs:
+  donors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: "pip install --quiet --only-binary=:all: duckdb"
+      - run: OUT=out python3 billwonk/build_donors.py
+      - run: |
+          cd out
+          git init -q -b billwonk-data
+          git config user.name "bill-data-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "BillWonk donor files $(date -u +%FT%RZ)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" billwonk-data
