@@ -1,0 +1,21 @@
+name: New York data
+on:
+  schedule: [{ cron: "7 8 * * 0" }]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install duckdb requests
+      - run: df -h . && python scripts/states/ny_pull.py
+      - name: Save
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view ny-data >/dev/null 2>&1 || gh release create ny-data --title "New York data" --notes "New York State Board of Elections disclosures from data.ny.gov, saved as Parquet."
+          ls states/ny/*.parquet >/dev/null 2>&1 && gh release upload ny-data states/ny/*.parquet --clobber
