@@ -38,10 +38,12 @@ const STATES = {
         source: "https://mi-boe.entellitrak.com/etk-mi-boe-prod/page.request.do?page=gov.mi.boe.component.cfrexport.page.cfrexportdownload", sourceText: "the Department's yearly CFR export files of contributions, expenditures and other receipts, grouped by campaign statement", link: () => null },
   ga: { code: "ga", abbr: "GA", name: "Georgia", agency: "Georgia State Ethics Commission", since: "2025",
         source: "https://peachfile.ethics.ga.gov/public/cf/downloads", sourceText: "the Commission's PeachFile bulk downloads (its current system starts in 2025), grouped by committee and report", link: () => null },
+  nc: { code: "nc", abbr: "NC", name: "North Carolina", agency: "North Carolina State Board of Elections", since: "1995",
+        source: "https://cf.ncsbe.gov/CFTxnLkup/AdvancedSearch", sourceText: "the State Board's transaction search, exported month by month, grouped by committee and report", link: () => null },
   mn: { code: "mn", abbr: "MN", name: "Minnesota", agency: "Minnesota Campaign Finance Board", since: "2015",
         source: "https://cfb.mn.gov/reports-and-data/self-help/data-downloads/campaign-finance/", sourceText: "the Board's downloads of itemized contributions and spending over $200, grouped by committee and year", link: () => null },
 };
-const ST = STATES[(location.pathname.match(/\/(il|pa|tx|wa|co|ca|mn|in|ok|ne|hi|nm|mi|ga)\//) || [])[1] || "va"];
+const ST = STATES[(location.pathname.match(/\/(il|pa|tx|wa|co|ca|mn|in|ok|ne|hi|nm|mi|ga|nc)\//) || [])[1] || "va"];
 if (ST.code !== "va") {
   document.title = `Follow the Money: ${ST.name} campaign finance`;
   document.querySelector(".brand small").textContent = ST.name;

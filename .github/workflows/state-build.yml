@@ -15,7 +15,7 @@ jobs:
       - run: pip install duckdb
       - name: Get the state's files
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release download ${{ inputs.state }}-data -D states/${{ inputs.state }} -p "*.parquet"
+        run: gh release download ${{ inputs.state }}-data -D states/${{ inputs.state }} -p "*.parquet" -p "*.csv.gz"
       - name: Build data files
         env: { FTM_STATE: "${{ inputs.state }}", FTM_OUT: "site/${{ inputs.state }}/data" }
         run: python3 scripts/build.py && rm -f build.duckdb && du -sh site/${{ inputs.state }}/data site/${{ inputs.state }}/data/pq

@@ -28,7 +28,7 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install duckdb
       - env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release download ${{ matrix.state }}-data -D states/${{ matrix.state }} -p "*.parquet"
+        run: gh release download ${{ matrix.state }}-data -D states/${{ matrix.state }} -p "*.parquet" -p "*.csv.gz"
       - env: { FTM_STATE: "${{ matrix.state }}", FTM_OUT: "out/${{ matrix.state }}/data", FTM_MAX_MB: "24" }
         run: python3 scripts/build.py && rm -f build.duckdb && find out -type f -size +25M -print -exec false {} +
       - uses: actions/upload-artifact@v4
