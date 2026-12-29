@@ -1,22 +1,13 @@
-# Look for bulk downloads in states that seemed to offer only a search page.
-UA="va-follow-the-money/1.0 (personal open-data project)"
-h() { printf '\n== %s\n' "$1"; curl -sSL -m 40 -A "$UA" -o /tmp/p.html -w '%{http_code} %{size_download} %{url_effective}\n' "$1"; }
-echo "--- Iowa open data"; curl -sS -m 40 "https://data.iowa.gov/api/catalog/v1?q=campaign&limit=20" | python3 -c "import json,sys;d=json.load(sys.stdin);[print(r['resource']['id'],'|',r['resource']['name'],'|',r['resource'].get('data_updated_at')) for r in d['results']]"
-echo "--- Massachusetts OCPF"; h "https://www.ocpf.us/Data"; grep -oiE 'href="[^"]*(download|\.zip|\.txt|\.csv)[^"]*"' /tmp/p.html | sort -u | head -30
-echo "--- Missouri MEC"; h "https://mec.mo.gov/MEC/Campaign_Finance/CF_ContrCSV.aspx"; grep -oiE '(option value="[^"]*"|csv|download)[^<]{0,60}' /tmp/p.html | head -20
-echo "--- Wisconsin"; h "https://cfis.wi.gov/Public/Registration.aspx?page=ReceiptList"; grep -oiE '(export|download|csv)[^<]{0,60}' /tmp/p.html | head
-echo "--- Arizona"; h "https://seethemoney.az.gov/"; grep -oiE '(export|download|csv)[^<]{0,60}' /tmp/p.html | head
-echo "--- Tennessee"; h "https://apps.tn.gov/tncamp/public/cesearch.htm"; grep -oiE '(export|download|csv)[^<]{0,60}' /tmp/p.html | head
-echo "--- Oregon"; h "https://secure.sos.state.or.us/orestar/gotoPublicTransactionSearch.do"; grep -oiE '(export|download|csv|xls)[^<]{0,60}' /tmp/p.html | head
-echo "--- Kentucky"; h "https://secure.kentucky.gov/kref/publicsearch/AllContributors"; grep -oiE '(export|download|csv)[^<]{0,60}' /tmp/p.html | head
-echo "--- Louisiana"; h "https://www.ethics.la.gov/CampaignFinanceSearch/SearchEfilingContributors.aspx"; grep -oiE '(export|download|csv)[^<]{0,60}' /tmp/p.html | head
-echo "--- South Carolina"; h "https://ethicsfiling.sc.gov/public/campaign-reports/contributions"; grep -oiE '(export|download|csv)[^<]{0,60}' /tmp/p.html | head
-echo "--- Kansas"; h "https://kssos.org/elections/cfr_viewer/cfr_examiner_contribution.aspx"; grep -oiE '(export|download|csv)[^<]{0,60}' /tmp/p.html | head
-echo "--- Utah"; h "https://disclosures.utah.gov/Search/AdvancedSearch"; grep -oiE '(export|download|csv)[^<]{0,60}' /tmp/p.html | head
-echo "--- Arkansas"; h "https://financial-disclosures.sos.arkansas.gov/index.html#/dataDownload"; grep -oiE '(export|download|csv)[^<]{0,60}' /tmp/p.html | head
-echo "--- Delaware"; h "https://cfrs.elections.delaware.gov/Public/ViewReceipts"; grep -oiE '(export|download|csv)[^<]{0,60}' /tmp/p.html | head
-echo "--- Montana"; h "https://cers-ext.mt.gov/CampaignTracker/public/search"; grep -oiE '(export|download|csv)[^<]{0,60}' /tmp/p.html | head
-echo "--- Idaho"; h "https://sunshine.sos.idaho.gov/"; grep -oiE '(export|download|csv)[^<]{0,60}' /tmp/p.html | head
-echo "--- Rhode Island"; h "https://ricampaignfinance.com/RIPublic/Filings.aspx"; grep -oiE '(export|download|csv)[^<]{0,60}' /tmp/p.html | head
-echo "--- Maryland"; h "https://campaignfinance.maryland.gov/Public/ViewReceipts"; grep -oiE '(export|download|csv)[^<]{0,60}' /tmp/p.html | head
-echo "--- DC"; h "https://efiling.ocf.dc.gov/ContributionExpenditure"; grep -oiE '(export|download|csv)[^<]{0,60}' /tmp/p.html | head
+# Look for campaign finance datasets on state open-data portals (Socrata catalog API, no key needed to search).
+for d in data.iowa.gov data.ny.gov data.ct.gov opendata.maryland.gov data.ohio.gov data.delaware.gov data.wa.gov data.texas.gov data.illinois.gov data.oregon.gov data.vermont.gov data.nj.gov data.cityofnewyork.us data.ok.gov data.hawaii.gov data.colorado.gov data.mo.gov data.kc.mo.us data.pa.gov data.virginia.gov data.ca.gov data.michigan.gov data.nola.gov data.wa.gov; do
+  echo "== $d"
+  curl -sS -m 40 "https://api.us.socrata.com/api/catalog/v1?domains=$d&q=campaign%20contributions&limit=8" | python3 -c "
+import json,sys
+try:
+  d=json.load(sys.stdin)
+  for r in d.get('results',[]):
+    x=r['resource']; print('  ',x['id'],'|',x['name'][:70],'|',(x.get('data_updated_at') or '')[:10],'|',x.get('page_views',{}).get('page_views_total',''))
+except Exception as e: print('  error',e)"
+done
+echo "== FollowTheMoney / OpenSecrets API"; curl -sS -m 30 -o /dev/null -w '%{http_code} %{url_effective}\n' -L "https://api.followthemoney.org/?mode=json"
+curl -sS -m 30 -o /tmp/ftm.html -w '%{http_code}\n' -L "https://www.followthemoney.org/our-data/apis"; grep -oiE '(api[^<]{0,80})' /tmp/ftm.html | head -5
