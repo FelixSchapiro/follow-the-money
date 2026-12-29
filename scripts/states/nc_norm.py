@@ -15,6 +15,18 @@ create or replace table nc_raw as
 select * from read_csv('{NC}/nc_*.csv.gz', all_varchar=true, header=true, union_by_name=true, null_padding=true,
   parallel=false, strict_mode=false, filename=true)
 where "Committee SBoE ID" is not null""")
+# About 0.1% of rows have a comma inside an unquoted name, which pushes every later field one to three columns right.
+# Each row is read as a list, the shift is found from where its date sits, and the fields are put back in place.
+con.execute(r"""
+create or replace table nc_fix as
+with l as (select [Name, "Street Line 1", "Street Line 2", City, State, "Zip Code", "Profession/Job Title",
+    coalesce("Employers Name/Specific Field", "Employer's Name/Specific Field"), "Transction Type", "Committee Name",
+    "Committee SBoE ID", "Committee Street 1", "Committee Street 2", "Committee City", "Committee State", "Committee Zip Code",
+    "Report Name", "Date Occured", "Account Code", "Amount", "Form of Payment", Purpose, "Candidate/Referendum Name", Declaration,
+    null, null, null] v from nc_raw)
+select v, coalesce(case when ncdate(v[18]) is not null then 0 when ncdate(v[19]) is not null then 1
+  when ncdate(v[20]) is not null then 2 when ncdate(v[21]) is not null then 3 end, 0) k from l""")
+log("North Carolina shifted rows", q("select k, count(*) from nc_fix group by 1 order by 1"))
 con.execute(r"""
 create or replace table nc_tx as
 select case
@@ -24,14 +36,15 @@ select case
     when tt in ('Interest', 'Outside Source', 'Contrib to Reimburse') then 'C'
     else 'D' end sched,
   case when tt = 'Forgiven Loan' then -1 else 1 end sign, *
-from (select t("Transction Type") tt, t("Committee SBoE ID") code, t("Committee Name") cname,
-    t(Name) nm, t("Street Line 1") a1, t("Street Line 2") a2, t(City) city, t(State) st, t("Zip Code") zip,
-    t("Profession/Job Title") occupation, t(coalesce("Employers Name/Specific Field", "Employer's Name/Specific Field")) employer,
-    t("Report Name") rname, t(regexp_replace("Report Name", '\s*\(Amendment\)\s*$', '')) base,
-    coalesce("Report Name" like '%(Amendment)', false) amended,
-    "Date Occured" dt, "Amount" amt, t("Form of Payment") pay, t(Purpose) purpose, t("Candidate/Referendum Name") target,
-    t("Declaration") stance, t("Committee Street 1") ca1, t("Committee City") ccity, t("Committee Zip Code") czip
-  from nc_raw)""")
+from (select t(v[9+k]) tt, t(v[11+k]) code, t(v[10+k]) cname,
+    t(array_to_string(list_filter(v[1:1+k], lambda x: x is not null), ', ')) nm, t(v[2+k]) a1, t(v[3+k]) a2, t(v[4+k]) city, t(v[5+k]) st, t(v[6+k]) zip,
+    t(v[7+k]) occupation, t(v[8+k]) employer,
+    t(v[17+k]) rname, t(regexp_replace(v[17+k], '\s*\(Amendment\)\s*$', '')) base,
+    coalesce(v[17+k] like '%(Amendment)', false) amended,
+    v[18+k] dt, v[20+k] amt, t(v[21+k]) pay, t(v[22+k]) purpose, t(v[23+k]) target,
+    t(v[24+k]) stance, t(v[12+k]) ca1, t(v[14+k]) ccity, t(v[16+k]) czip
+  from nc_fix)
+where code is not null""")
 # Read exact repeats inside an amended report once (several amendments to one report share one name in the export).
 con.execute(r"""create or replace table nc_tx as
 select * from nc_tx where not amended
